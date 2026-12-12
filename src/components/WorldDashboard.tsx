@@ -117,6 +117,7 @@ interface WorldDashboardProps {
   units: TempUnit;
   timeFormat: TimeFormat;
   moonPhase: number;
+  showLunar?: boolean;
   idleResetSeconds?: number;
   activityTick?: number;
   isRefreshing: boolean;
@@ -725,7 +726,10 @@ export function WorldDashboard(props: WorldDashboardProps) {
   } else if (selectedCelestial === 'moon' && showCelestial) {
     var mInfo = describeMoonPhase(props.moonPhase);
     var todayParts = getTodayParts(props.nowMs);
-    var lunar = getChineseLunarDate(todayParts.year, todayParts.month, todayParts.day);
+    var lunar =
+      props.showLunar === false
+        ? null
+        : getChineseLunarDate(todayParts.year, todayParts.month, todayParts.day);
     var lunarDayStr = lunar
       ? 'Lunar Day ' + String(lunar.lunarDay) + ' (' + lunar.fullLabel.split(' · ')[0] + ')'
       : 'Age ' + mInfo.ageDays.toFixed(1) + 'd';

@@ -80,7 +80,7 @@ type PhotosConfig struct {
 type CalendarConfig struct {
 	TripCountdownDays    int   `json:"tripCountdownDays"`
 	HolidayCountdownDays int   `json:"holidayCountdownDays"`
-	ShowLunar            *bool `json:"showLunar"` // Chinese lunar dates and solar terms; default true when omitted
+	ShowLunar            *bool `json:"showLunar"` // Chinese lunar dates and solar terms on the calendar and moon popover; default true when omitted
 }
 
 type FXPairConfig struct {

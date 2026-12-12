@@ -874,6 +874,9 @@ function DashboardShell(props: DashboardShellProps) {
   var configUnits: TempUnit = data && data.config ? data.config.units : 'F';
   var units: TempUnit = unitOverride || configUnits;
   var timeFormat = data && data.config ? data.config.timeFormat : '12h';
+  var showLunar = !(
+    data && data.config && data.config.calendar && data.config.calendar.showLunar === false
+  );
   var nightMode =
     data && data.config && data.config.nightMode
       ? data.config.nightMode
@@ -1525,9 +1528,7 @@ function DashboardShell(props: DashboardShellProps) {
                 ? data.config.calendar.holidayCountdownDays
                 : undefined
             }
-            showLunar={
-              !(data && data.config && data.config.calendar && data.config.calendar.showLunar === false)
-            }
+            showLunar={showLunar}
             idleResetSeconds={idleResetSec}
             activityTick={activityTick}
             isRefreshing={isRefreshing}
@@ -1549,6 +1550,7 @@ function DashboardShell(props: DashboardShellProps) {
             units={units}
             timeFormat={timeFormat}
             moonPhase={moonPhase}
+            showLunar={showLunar}
             idleResetSeconds={idleResetSec}
             activityTick={activityTick}
             isRefreshing={isRefreshing}
