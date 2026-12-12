@@ -230,6 +230,30 @@ func TestTidesConfigDefaults(t *testing.T) {
 	}
 }
 
+func TestTidesDatumNormalization(t *testing.T) {
+	cases := map[string]string{
+		"":      "MSL",
+		"msl":   "MSL",
+		" lat ": "LAT",
+		"MLLW":  "MLLW",
+		"mlw":   "MLW",
+		"MHW":   "MHW",
+		"mhhw":  "MHHW",
+		"hat":   "HAT",
+		"chart": "MSL",
+	}
+	for in, want := range cases {
+		raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],"tides":{"datum":"` + in + `"}}`
+		cfg, err := ParseAndNormalizeConfig([]byte(raw))
+		if err != nil {
+			t.Fatalf("ParseAndNormalizeConfig(%q) failed: %v", in, err)
+		}
+		if cfg.Tides.Datum != want {
+			t.Errorf("datum %q normalised to %q, want %q", in, cfg.Tides.Datum, want)
+		}
+	}
+}
+
 func TestTidesHeightUnitNormalization(t *testing.T) {
 	cases := map[string]string{
 		"":         "auto",
