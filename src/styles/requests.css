@@ -1,0 +1,85 @@
+/* ==========================================================================
+   Requests slide (Slide 7): Jellyseerr in an iframe
+   Safari 12-safe: no flex gap. The right edge is left clear for the rail.
+   ========================================================================== */
+.requests-slide {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.92);
+  background: #0b1322;
+}
+
+.requests-frame-wrap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 62px;
+  right: calc(62px + env(safe-area-inset-right));
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.requests-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #111827;
+}
+
+.requests-open-link {
+  position: absolute;
+  left: 10px;
+  left: calc(10px + env(safe-area-inset-left));
+  bottom: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(11, 19, 34, 0.55);
+  opacity: 0.55;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.requests-open-link:active {
+  opacity: 1;
+}
+
+.requests-slide-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 62px;
+}
+
+.requests-hint {
+  max-width: 460px;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.requests-hint-title {
+  margin-bottom: 8px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.requests-hint-text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(226, 236, 252, 0.75);
+}
+
+.requests-hint-text code {
+  font-family: Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.95);
+}

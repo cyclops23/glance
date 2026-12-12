@@ -22,7 +22,7 @@ interface RefreshConfig {
   dailyReloadHour: number;
 }
 
-type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides';
+type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides' | 'requests';
 
 interface SlidesConfig {
   weather?: boolean;
@@ -32,10 +32,11 @@ interface SlidesConfig {
   news?: boolean;
   photos?: boolean;
   tides?: boolean;
+  requests?: boolean;
 }
 
 export interface CarouselScheduleStep {
-  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide';
+  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide' | 'request' | 'jellyseerr';
   seconds: number;
 }
 
@@ -97,6 +98,10 @@ interface StocksConfig {
   symbols: StockSymbolConfig[];
 }
 
+interface RequestsConfig {
+  url?: string;
+}
+
 interface DashboardConfig {
   units: TempUnit;
   timeFormat: TimeFormat;
@@ -111,6 +116,7 @@ interface DashboardConfig {
   world?: WorldConfig;
   cities: CityConfig[];
   stocks?: StocksConfig;
+  requests?: RequestsConfig;
 }
 
 export interface HourlyForecast {

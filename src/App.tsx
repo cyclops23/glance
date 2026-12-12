@@ -34,6 +34,7 @@ import { STOCKS_STORAGE_KEY, StocksDashboard } from './components/StocksDashboar
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { NEWS_STORAGE_KEY, NewsDashboard } from './components/NewsDashboard';
 import { TIDES_STORAGE_KEY, TidesDashboard } from './components/TidesDashboard';
+import { RequestsFrame } from './components/RequestsFrame';
 import { PhotosDashboard } from './components/PhotosDashboard';
 import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
@@ -45,11 +46,12 @@ var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides, requests
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
 var TIDES_SLIDE = 6;
-var TOTAL_SLIDES = 7;
+var REQUESTS_SLIDE = 7;
+var TOTAL_SLIDES = 8;
 
 
 interface ResolvedRotationStep {
@@ -79,6 +81,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'news' || lower === 'headlines') return NEWS_SLIDE;
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
   if (lower === 'tides' || lower === 'tide') return TIDES_SLIDE;
+  if (lower === 'requests' || lower === 'request' || lower === 'jellyseerr') return REQUESTS_SLIDE;
   return -1;
 }
 
@@ -91,6 +94,7 @@ function resolveEnabledSlides(
     news?: boolean;
     photos?: boolean;
     tides?: boolean;
+    requests?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -101,6 +105,7 @@ function resolveEnabledSlides(
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
     6: !!raw && raw.tides === true,
+    7: !!raw && raw.requests === true,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -1012,6 +1017,12 @@ function DashboardShell(props: DashboardShellProps) {
         setRotateTargetMs(0);
         return;
       }
+      // Touches inside the requests iframe never reach this document, so hold the slide until the user picks another
+      if (activeSlide === REQUESTS_SLIDE) {
+        setIsRotatePaused(true);
+        setRotateTargetMs(0);
+        return;
+      }
 
       // Keep schedule index aligned with activeSlide (searching forward on manual jumps)
       var curIdx = scheduleIdxRef.current % schedule.length;
@@ -1212,6 +1223,8 @@ function DashboardShell(props: DashboardShellProps) {
     topThemeColor = '#091120';
   } else if (activeSlide === TIDES_SLIDE) {
     topThemeColor = '#06192b';
+  } else if (activeSlide === REQUESTS_SLIDE) {
+    topThemeColor = '#0b1322';
   } else {
     topThemeColor = '#0b1322';
   }
@@ -1609,6 +1622,15 @@ function DashboardShell(props: DashboardShellProps) {
           />
         </section>
         ) : null}
+        {/* Slide 7: Requests (Jellyseerr in an iframe) */}
+        {enabledSlides[REQUESTS_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== REQUESTS_SLIDE}>
+          <RequestsFrame
+            isActive={activeSlide === REQUESTS_SLIDE && !ambientVisible}
+            url={data && data.config && data.config.requests && data.config.requests.url ? data.config.requests.url : ''}
+          />
+        </section>
+        ) : null}
       </div>
 
       {/* Vertical side rail dashboard switcher + minimalist auto-rotate countdown pill */}
@@ -1903,6 +1925,46 @@ function DashboardShell(props: DashboardShellProps) {
             <path d="M2.5 9c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
             <path d="M2.5 14c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
             <path d="M2.5 19c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
+          </svg>
+        </button>
+        ) : null}
+
+        {enabledSlides[REQUESTS_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === REQUESTS_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () {
+            handleManualSlideSelect(REQUESTS_SLIDE);
+          }}
+          title={
+            activeSlide === REQUESTS_SLIDE && isRotatePaused
+              ? 'Requests (auto-rotate paused)'
+              : 'Media requests'
+          }
+          aria-label="Media requests"
+          aria-current={activeSlide === REQUESTS_SLIDE ? 'page' : undefined}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="ctrl-svg"
+            aria-hidden="true"
+          >
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="M15.5 15.5L21 21" />
+            <path d="M10.5 8v5M8 10.5h5" />
           </svg>
         </button>
         ) : null}
