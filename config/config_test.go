@@ -229,3 +229,28 @@ func TestTidesConfigDefaults(t *testing.T) {
 		t.Fatalf("expected tide alias to normalize to tides, got %+v", cfg.Carousel.Schedule)
 	}
 }
+
+func TestTidesHeightUnitNormalization(t *testing.T) {
+	cases := map[string]string{
+		"":         "auto",
+		"auto":     "auto",
+		"m":        "m",
+		" M ":      "m",
+		"ft":       "ft",
+		"ft-in":    "ft-in",
+		"FT-IN":    "ft-in",
+		"ftin":     "ft-in",
+		"ft/in":    "ft-in",
+		"furlongs": "auto",
+	}
+	for in, want := range cases {
+		raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],"tides":{"heightUnit":"` + in + `"}}`
+		cfg, err := ParseAndNormalizeConfig([]byte(raw))
+		if err != nil {
+			t.Fatalf("ParseAndNormalizeConfig(%q) failed: %v", in, err)
+		}
+		if cfg.Tides.HeightUnit != want {
+			t.Errorf("heightUnit %q normalised to %q, want %q", in, cfg.Tides.HeightUnit, want)
+		}
+	}
+}

@@ -40,17 +40,20 @@ type TideEvent struct {
 }
 
 type TideLocation struct {
-	ID     string      `json:"id"`
-	Name   string      `json:"name"`
-	Region string      `json:"region"`
-	Today  string      `json:"today"` // YYYY-MM-DD in the location's timezone
-	Events []TideEvent `json:"events"`
-	Error  string      `json:"error,omitempty"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Region string `json:"region"`
+	Today  string `json:"today"` // YYYY-MM-DD in the location's timezone
+	// UTCOffsetSeconds is the location's current UTC offset, so the client can show its clock without Intl.
+	UTCOffsetSeconds int         `json:"utcOffsetSeconds"`
+	Events           []TideEvent `json:"events"`
+	Error            string      `json:"error,omitempty"`
 }
 
 type TidesResponse struct {
 	FetchedAt  string         `json:"fetchedAt"`
 	Configured bool           `json:"configured"` // STORMGLASS_API_KEY set and at least one location
+	HeightUnit string         `json:"heightUnit"` // "auto", "m", "ft" or "ft-in" from tides.heightUnit
 	Locations  []TideLocation `json:"locations"`
 }
 
@@ -151,6 +154,7 @@ func TidesHandler(w http.ResponseWriter, r *http.Request) {
 	resp := TidesResponse{
 		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
 		Configured: apiKey != "" && len(cfg.Tides.Locations) > 0,
+		HeightUnit: cfg.Tides.HeightUnit,
 		Locations:  []TideLocation{},
 	}
 	if resp.Configured {
@@ -244,7 +248,8 @@ func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
 	end := start.AddDate(0, 0, tidesDays)
 	today := start.Format("2006-01-02")
 
-	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, Events: []TideEvent{}}
+	_, offset := now.Zone()
+	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, UTCOffsetSeconds: offset, Events: []TideEvent{}}
 	storeKey := fmt.Sprintf("%s|%.4f,%.4f", loc.ID, loc.Lat, loc.Lon)
 	stored, hasStored := readStoredTides(storeKey)
 	v, err := cachedNews("tides|"+storeKey+"|"+today, tidesCacheTTL, false, func() (interface{}, error) {

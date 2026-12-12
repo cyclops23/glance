@@ -76,6 +76,22 @@
   white-space: nowrap;
 }
 
+.tides-clock {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tides-clock:before {
+  content: '\00b7';
+  margin-right: 10px;
+  color: var(--text-muted);
+}
+
 .tides-header-center {
   position: absolute;
   top: 50%;
@@ -193,6 +209,13 @@
   font-weight: 300;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.tides-row-delta {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .tides-row-height {
