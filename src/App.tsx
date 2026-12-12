@@ -34,6 +34,7 @@ import { STOCKS_STORAGE_KEY, StocksDashboard } from './components/StocksDashboar
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { NEWS_STORAGE_KEY, NewsDashboard } from './components/NewsDashboard';
 import { TIDES_STORAGE_KEY, TidesDashboard } from './components/TidesDashboard';
+import { RequestsDashboard } from './components/RequestsDashboard';
 import { PhotosDashboard } from './components/PhotosDashboard';
 import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
@@ -45,11 +46,12 @@ var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides, requests
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
 var TIDES_SLIDE = 6;
-var TOTAL_SLIDES = 7;
+var REQUESTS_SLIDE = 7;
+var TOTAL_SLIDES = 8;
 
 
 interface ResolvedRotationStep {
@@ -79,6 +81,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'news' || lower === 'headlines') return NEWS_SLIDE;
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
   if (lower === 'tides' || lower === 'tide') return TIDES_SLIDE;
+  if (lower === 'requests' || lower === 'request' || lower === 'jellyseerr') return REQUESTS_SLIDE;
   return -1;
 }
 
@@ -91,6 +94,7 @@ function resolveEnabledSlides(
     news?: boolean;
     photos?: boolean;
     tides?: boolean;
+    requests?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -101,6 +105,7 @@ function resolveEnabledSlides(
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
     6: !!raw && raw.tides === true,
+    7: !!raw && raw.requests === true,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -591,6 +596,7 @@ function DashboardShell(props: DashboardShellProps) {
   var lastPauseBumpMsRef = useRef<number>(0);
   var lastActivityTickMsRef = useRef<number>(0);
   var scheduleIdxRef = useRef<number>(0);
+  var rotationHoldRef = useRef<boolean>(false);
 
   // Entrance transition trigger & quiet background preload of inactive slides after boot settles
   useEffect(function () {
@@ -660,6 +666,14 @@ function DashboardShell(props: DashboardShellProps) {
     pauseAutoRotate();
   }
 
+  // A slide holds auto-rotate while it needs the screen (the Requests search box has focus or text)
+  function handleRotationHold(hold: boolean) {
+    if (rotationHoldRef.current === hold) return;
+    rotationHoldRef.current = hold;
+    manualPauseUntilRef.current = 0;
+    recordUserActivity();
+  }
+
   function handleManualSlideSelect(nextSlide: number) {
     recordUserActivity();
     setActiveSlide(nextSlide);
@@ -715,6 +729,7 @@ function DashboardShell(props: DashboardShellProps) {
     target.addEventListener('wheel', handleInteraction, opts);
     target.addEventListener('scroll', handleInteraction, opts);
     target.addEventListener('click', handleInteraction, opts);
+    target.addEventListener('input', handleInteraction, opts);
 
     return function () {
       target.removeEventListener('touchstart', handleInteraction, true);
@@ -728,6 +743,7 @@ function DashboardShell(props: DashboardShellProps) {
       target.removeEventListener('wheel', handleInteraction, true);
       target.removeEventListener('scroll', handleInteraction, true);
       target.removeEventListener('click', handleInteraction, true);
+      target.removeEventListener('input', handleInteraction, true);
     };
   }, []);
 
@@ -742,6 +758,10 @@ function DashboardShell(props: DashboardShellProps) {
         e.key !== 'Meta'
       ) {
         recordUserActivity();
+      }
+      var tag = e.target && (e.target as HTMLElement).tagName ? (e.target as HTMLElement).tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return;
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         setActiveSlide(function (prev) {
@@ -1044,16 +1064,17 @@ function DashboardShell(props: DashboardShellProps) {
       function scheduleNext() {
         var now = Date.now();
         var pauseLeft = manualPauseUntilRef.current - now;
-        var paused = pauseLeft > 0;
+        var held = rotationHoldRef.current;
+        var paused = pauseLeft > 0 || held;
         setIsRotatePaused(paused);
-        var delayMs = paused ? pauseLeft : currentStepSeconds * 1000;
+        var delayMs = pauseLeft > 0 ? pauseLeft : held ? 5000 : currentStepSeconds * 1000;
         setRotateTargetMs(paused ? 0 : now + delayMs);
         timerId = window.setTimeout(function () {
           if (document.hidden || ambientVisibleRef.current) {
             scheduleNext();
             return;
           }
-          if (Date.now() < manualPauseUntilRef.current) {
+          if (Date.now() < manualPauseUntilRef.current || rotationHoldRef.current) {
             scheduleNext();
             return;
           }
@@ -1212,6 +1233,8 @@ function DashboardShell(props: DashboardShellProps) {
     topThemeColor = '#091120';
   } else if (activeSlide === TIDES_SLIDE) {
     topThemeColor = '#06192b';
+  } else if (activeSlide === REQUESTS_SLIDE) {
+    topThemeColor = '#120d2a';
   } else {
     topThemeColor = '#0b1322';
   }
@@ -1316,7 +1339,8 @@ function DashboardShell(props: DashboardShellProps) {
     if (!e.touches || e.touches.length !== 1) return;
     var ignore =
       isInsideClass(e.target, 'cal-day-list') ||
-      isInsideClass(e.target, 'stock-chart-wrap');
+      isInsideClass(e.target, 'stock-chart-wrap') ||
+      isInsideClass(e.target, 'requests-scroll');
     touchStartRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
@@ -1606,6 +1630,22 @@ function DashboardShell(props: DashboardShellProps) {
             isRefreshing={isRefreshing}
             onRefresh={handleRefresh}
             onUnauthorized={props.onUnauthorized}
+          />
+        </section>
+        ) : null}
+        {/* Slide 7: Requests (Jellyseerr search and recent requests) */}
+        {enabledSlides[REQUESTS_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== REQUESTS_SLIDE}>
+          <RequestsDashboard
+            isActive={activeSlide === REQUESTS_SLIDE && !ambientVisible}
+            preload={preloadReady && !ambientVisible}
+            nowMs={nowMs}
+            idleResetSeconds={idleResetSec}
+            activityTick={activityTick}
+            isRefreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            onUnauthorized={props.onUnauthorized}
+            onHoldRotation={handleRotationHold}
           />
         </section>
         ) : null}
@@ -1903,6 +1943,46 @@ function DashboardShell(props: DashboardShellProps) {
             <path d="M2.5 9c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
             <path d="M2.5 14c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
             <path d="M2.5 19c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
+          </svg>
+        </button>
+        ) : null}
+
+        {enabledSlides[REQUESTS_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === REQUESTS_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () {
+            handleManualSlideSelect(REQUESTS_SLIDE);
+          }}
+          title={
+            activeSlide === REQUESTS_SLIDE && isRotatePaused
+              ? 'Requests (auto-rotate paused)'
+              : 'Requests dashboard'
+          }
+          aria-label="Requests dashboard"
+          aria-current={activeSlide === REQUESTS_SLIDE ? 'page' : undefined}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="ctrl-svg"
+            aria-hidden="true"
+          >
+            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+            <path d="M10 9.5v5l4.5-2.5z" />
+            <path d="M8 2.5l4 2.5 4-2.5" />
           </svg>
         </button>
         ) : null}
