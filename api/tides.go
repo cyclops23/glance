@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,9 +51,9 @@ type TideSunDay struct {
 
 // TideStation is the Stormglass tide station that supplied a location's data.
 type TideStation struct {
-	Name       string  `json:"name"`
-	DistanceKm float64 `json:"distanceKm"`
-	Source     string  `json:"source,omitempty"`
+	Name       string   `json:"name"`
+	DistanceKm *float64 `json:"distanceKm,omitempty"` // unknown for stations picked by id
+	Source     string   `json:"source,omitempty"`
 }
 
 type TideLocation struct {
@@ -73,11 +74,12 @@ type TidesResponse struct {
 	FetchedAt  string         `json:"fetchedAt"`
 	Configured bool           `json:"configured"` // STORMGLASS_API_KEY set and at least one location
 	HeightUnit string         `json:"heightUnit"` // "auto", "m", "ft" or "ft-in" from tides.heightUnit
-	Datum      string         `json:"datum"`      // reference level of the heights, from tides.datum
+	Datum      string         `json:"datum"`      // reference level of the heights, from tides.datum ("CD" for admiralty)
+	Provider   string         `json:"provider"`   // "stormglass" or "admiralty"
 	Locations  []TideLocation `json:"locations"`
 }
 
-type stormglassExtreme struct {
+type rawTide struct {
 	Time   string  `json:"time"`
 	Height float64 `json:"height"`
 	Type   string  `json:"type"`
@@ -95,7 +97,11 @@ var (
 	stormglassBaseURL = "https://api.stormglass.io/v2"
 	tidesHTTPClient   = &http.Client{Timeout: 12 * time.Second}
 
-	errTidesBudget = errors.New("daily request limit reached")
+	errTidesBudget  = errors.New("daily request limit reached")
+	errTidesStation = errors.New("set a valid stationId for this location")
+
+	admiraltyBaseURL   = "https://admiraltyapi.azure-api.net/uktidalapi/api/V1"
+	admiraltyStationRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
 
 	tidesBudgetMu     sync.Mutex
 	tidesBudget       tidesBudgetState
@@ -156,7 +162,10 @@ func takeTidesBudget(now time.Time) bool {
 	return true
 }
 
-func stormglassAPIKey() string {
+func tidesAPIKey(provider string) string {
+	if provider == "admiralty" {
+		return strings.TrimSpace(os.Getenv("ADMIRALTY_API_KEY"))
+	}
 	return strings.TrimSpace(os.Getenv("STORMGLASS_API_KEY"))
 }
 
@@ -176,12 +185,16 @@ func TidesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apiKey := stormglassAPIKey()
+	src := tidesSource{Provider: cfg.Tides.Provider, APIKey: tidesAPIKey(cfg.Tides.Provider), Datum: cfg.Tides.Datum}
+	if src.Provider == "admiralty" {
+		src.Datum = "CD"
+	}
 	resp := TidesResponse{
 		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
-		Configured: apiKey != "" && len(cfg.Tides.Locations) > 0,
+		Configured: src.APIKey != "" && len(cfg.Tides.Locations) > 0,
 		HeightUnit: cfg.Tides.HeightUnit,
-		Datum:      cfg.Tides.Datum,
+		Datum:      src.Datum,
+		Provider:   src.Provider,
 		Locations:  []TideLocation{},
 	}
 	if resp.Configured {
@@ -191,7 +204,7 @@ func TidesHandler(w http.ResponseWriter, r *http.Request) {
 			wg.Add(1)
 			go func(i int, loc config.CityConfig) {
 				defer wg.Done()
-				resp.Locations[i] = fetchTideLocation(apiKey, cfg.Tides.Datum, loc)
+				resp.Locations[i] = fetchTideLocation(src, loc)
 			}(i, loc)
 		}
 		wg.Wait()
@@ -268,7 +281,14 @@ func eventsFrom(events []TideEvent, start time.Time) []TideEvent {
 	return out
 }
 
-func fetchTideLocation(apiKey, datum string, loc config.CityConfig) TideLocation {
+// tidesSource is the provider, key and datum a handler call fetches with.
+type tidesSource struct {
+	Provider string
+	APIKey   string
+	Datum    string
+}
+
+func fetchTideLocation(src tidesSource, loc config.CityConfig) TideLocation {
 	tz := loadTimezoneSafe(loc.Timezone)
 	now := time.Now().In(tz)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, tz)
@@ -277,16 +297,29 @@ func fetchTideLocation(apiKey, datum string, loc config.CityConfig) TideLocation
 
 	_, offset := now.Zone()
 	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, UTCOffsetSeconds: offset, Events: []TideEvent{}, Sun: sunDays(start, tz, loc.Lat, loc.Lon)}
-	storeKey := fmt.Sprintf("%s|%.4f,%.4f|%s|%dd", loc.ID, loc.Lat, loc.Lon, datum, tidesDays)
+	storeKey := fmt.Sprintf("%s|%.4f,%.4f|%s|%dd", loc.ID, loc.Lat, loc.Lon, src.Datum, tidesDays)
+	if src.Provider == "admiralty" {
+		storeKey = fmt.Sprintf("%s|admiralty:%s|%dd", loc.ID, loc.StationID, tidesDays)
+	}
 	stored, hasStored := readStoredTides(storeKey)
 	v, err := cachedNews("tides|"+storeKey+"|"+today, tidesCacheTTL, false, func() (interface{}, error) {
 		if hasStored && stored.Date == today {
 			return tidesResult{Events: stored.Events, Station: stored.Station}, nil
 		}
+		if src.Provider == "admiralty" && !admiraltyStationRe.MatchString(loc.StationID) {
+			return nil, errTidesStation
+		}
 		if !takeTidesBudget(time.Now()) {
 			return nil, errTidesBudget
 		}
-		raw, station, err := fetchStormglassExtremes(apiKey, datum, loc.Lat, loc.Lon, start, end)
+		var raw []rawTide
+		var station *TideStation
+		var err error
+		if src.Provider == "admiralty" {
+			raw, station, err = fetchAdmiraltyEvents(src.APIKey, loc.StationID)
+		} else {
+			raw, station, err = fetchStormglassExtremes(src.APIKey, src.Datum, loc.Lat, loc.Lon, start, end)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -312,7 +345,7 @@ func fetchTideLocation(apiKey, datum string, loc config.CityConfig) TideLocation
 	return out
 }
 
-func fetchStormglassExtremes(apiKey, datum string, lat, lon float64, start, end time.Time) ([]stormglassExtreme, *TideStation, error) {
+func fetchStormglassExtremes(apiKey, datum string, lat, lon float64, start, end time.Time) ([]rawTide, *TideStation, error) {
 	params := url.Values{}
 	params.Set("lat", strconv.FormatFloat(lat, 'f', 4, 64))
 	params.Set("lng", strconv.FormatFloat(lon, 'f', 4, 64))
@@ -344,7 +377,7 @@ func fetchStormglassExtremes(apiKey, datum string, lat, lon float64, start, end 
 	}
 
 	var body struct {
-		Data []stormglassExtreme `json:"data"`
+		Data []rawTide `json:"data"`
 		Meta struct {
 			Station struct {
 				Name     string  `json:"name"`
@@ -358,7 +391,8 @@ func fetchStormglassExtremes(apiKey, datum string, lat, lon float64, start, end 
 	}
 	var station *TideStation
 	if st := body.Meta.Station; st.Name != "" {
-		station = &TideStation{Name: st.Name, DistanceKm: st.Distance, Source: st.Source}
+		distance := st.Distance
+		station = &TideStation{Name: st.Name, DistanceKm: &distance, Source: st.Source}
 	}
 	return body.Data, station, nil
 }
@@ -432,9 +466,67 @@ func annotateDaylight(events []TideEvent, lat, lon float64) []TideEvent {
 	return out
 }
 
+// fetchAdmiraltyEvents returns the next seven days of high and low water for a station from the
+// UK Admiralty Tidal API. Heights are metres above chart datum; times are UTC.
+func fetchAdmiraltyEvents(apiKey, stationID string) ([]rawTide, *TideStation, error) {
+	req, err := http.NewRequest(http.MethodGet, admiraltyBaseURL+"/Stations/"+url.PathEscape(stationID)+"/TidalEvents?duration=7", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("Ocp-Apim-Subscription-Key", apiKey)
+
+	resp, err := tidesHTTPClient.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return nil, nil, fmt.Errorf("API key rejected")
+	case http.StatusNotFound:
+		return nil, nil, fmt.Errorf("station not found")
+	case http.StatusTooManyRequests:
+		return nil, nil, fmt.Errorf("request limit reached")
+	default:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil, nil, fmt.Errorf("upstream returned status %d", resp.StatusCode)
+	}
+
+	var body []struct {
+		EventType string  `json:"EventType"`
+		DateTime  string  `json:"DateTime"`
+		Height    float64 `json:"Height"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+		return nil, nil, err
+	}
+	events := make([]rawTide, 0, len(body))
+	for _, e := range body {
+		kind := ""
+		switch strings.ToLower(e.EventType) {
+		case "highwater":
+			kind = "high"
+		case "lowwater":
+			kind = "low"
+		default:
+			continue
+		}
+		at, err := time.Parse("2006-01-02T15:04:05", strings.TrimSuffix(e.DateTime, "Z"))
+		if err != nil {
+			if at, err = time.Parse(time.RFC3339, e.DateTime); err != nil {
+				continue
+			}
+		}
+		events = append(events, rawTide{Time: at.UTC().Format(time.RFC3339), Height: e.Height, Type: kind})
+	}
+	return events, &TideStation{Name: "Admiralty station " + stationID, Source: "admiralty"}, nil
+}
+
 // mapTideEvents keeps high/low extremes inside [start, end), sorted by time,
 // with date and clock converted to the location's timezone.
-func mapTideEvents(data []stormglassExtreme, tz *time.Location, start, end time.Time) []TideEvent {
+func mapTideEvents(data []rawTide, tz *time.Location, start, end time.Time) []TideEvent {
 	events := make([]TideEvent, 0, len(data))
 	for _, d := range data {
 		kind := strings.ToLower(d.Type)
