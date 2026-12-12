@@ -407,6 +407,19 @@ export interface TideEvent {
   date: string; // YYYY-MM-DD in the location's timezone
   clock: string; // HH:MM (24h) in the location's timezone
   heightM: number;
+  day?: boolean; // the sun is up at this time
+}
+
+export interface TideSunDay {
+  date: string; // YYYY-MM-DD in the location's timezone
+  sunrise: string; // HH:MM local, empty in polar day or night
+  sunset: string;
+}
+
+export interface TideStation {
+  name: string;
+  distanceKm: number;
+  source?: string;
 }
 
 export interface TideLocation {
@@ -415,7 +428,9 @@ export interface TideLocation {
   region: string;
   today: string; // YYYY-MM-DD in the location's timezone
   utcOffsetSeconds?: number; // current UTC offset of the location, for its clock
+  sun?: TideSunDay[]; // sunrise and sunset for today and tomorrow
   events: TideEvent[];
+  station?: TideStation; // the Stormglass station the data came from
   error?: string;
 }
 
@@ -423,5 +438,6 @@ export interface TidesResponse {
   fetchedAt: string;
   configured: boolean; // STORMGLASS_API_KEY set and at least one location configured
   heightUnit?: 'auto' | 'm' | 'ft' | 'ft-in'; // from tides.heightUnit
+  datum?: string; // reference level of the heights, from tides.datum
   locations: TideLocation[];
 }
