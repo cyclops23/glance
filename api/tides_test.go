@@ -31,6 +31,18 @@ func setupTidesEnv(t *testing.T, key string) {
 	t.Setenv("GLANCE_DEV_CONFIG_PATH", cfgPath)
 	resetNewsCache()
 	t.Cleanup(resetNewsCache)
+	resetTidesBudget(t)
+}
+
+func resetTidesBudget(t *testing.T) {
+	t.Helper()
+	origPath := tidesBudgetPath
+	tidesBudgetPath = filepath.Join(t.TempDir(), "tides-budget.json")
+	tidesBudgetMu.Lock()
+	tidesBudget = tidesBudgetState{}
+	tidesBudgetLoaded = false
+	tidesBudgetMu.Unlock()
+	t.Cleanup(func() { tidesBudgetPath = origPath })
 }
 
 func TestMapTideEvents(t *testing.T) {
@@ -187,5 +199,71 @@ func TestTidesCacheableAtEdge(t *testing.T) {
 		if got := tidesCacheableAtEdge(c.resp); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTakeTidesBudgetCapsRequestsPerUTCDay(t *testing.T) {
+	resetTidesBudget(t)
+	day := time.Date(2026, 12, 12, 23, 0, 0, 0, time.UTC)
+
+	for i := 0; i < tidesMaxDailyRequests; i++ {
+		if !takeTidesBudget(day) {
+			t.Fatalf("request %d should be within the budget", i+1)
+		}
+	}
+	if takeTidesBudget(day) {
+		t.Fatal("request over the daily cap must be refused")
+	}
+
+	tidesBudgetMu.Lock()
+	tidesBudgetLoaded = false
+	tidesBudget = tidesBudgetState{}
+	tidesBudgetMu.Unlock()
+	if takeTidesBudget(day) {
+		t.Fatal("the count must survive a restart (reloaded from disk)")
+	}
+
+	if !takeTidesBudget(day.Add(2 * time.Hour)) {
+		t.Fatal("the budget must reset at 00:00 UTC")
+	}
+}
+
+func TestTakeTidesBudgetStillCapsWhenStateFileIsUnwritable(t *testing.T) {
+	resetTidesBudget(t)
+	tidesBudgetPath = filepath.Join(t.TempDir(), "missing-dir", "budget.json")
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < tidesMaxDailyRequests; i++ {
+		takeTidesBudget(now)
+	}
+	if takeTidesBudget(now) {
+		t.Fatal("the in-memory count must cap requests even when the file cannot be written")
+	}
+}
+
+func TestTidesHandlerNeverExceedsDailyBudgetOnRepeatedFailures(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	origBase := stormglassBaseURL
+	stormglassBaseURL = srv.URL
+	defer func() { stormglassBaseURL = origBase }()
+
+	var last TidesResponse
+	for i := 0; i < 12; i++ {
+		resetNewsCache()
+		rec := httptest.NewRecorder()
+		TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+		_ = json.Unmarshal(rec.Body.Bytes(), &last)
+	}
+
+	if got := atomic.LoadInt32(&calls); got != tidesMaxDailyRequests {
+		t.Fatalf("expected exactly %d upstream calls, got %d", tidesMaxDailyRequests, got)
+	}
+	if len(last.Locations) != 1 || last.Locations[0].Error != "daily request limit reached" {
+		t.Fatalf("expected the limit error once the budget is spent, got %+v", last.Locations)
 	}
 }
