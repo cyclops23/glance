@@ -154,6 +154,56 @@
   color: var(--text-muted);
 }
 
+.tides-outlook {
+  margin-top: 16px;
+}
+
+.tides-outlook-list {
+  list-style: none;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+}
+
+.tides-outlook-row {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 92px;
+  min-width: 92px;
+  padding: 8px 8px 4px 0;
+}
+
+.tides-outlook-day {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.tides-outlook-time {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tides-outlook-none {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tides-outlook-height {
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .tides-card-foot {
   margin-top: auto;
   padding-top: 10px;

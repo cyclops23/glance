@@ -120,8 +120,8 @@ func TestTidesHandlerFetchesOncePerDay(t *testing.T) {
 		}
 		startSec, _ := strconv.ParseInt(q.Get("start"), 10, 64)
 		endSec, _ := strconv.ParseInt(q.Get("end"), 10, 64)
-		if endSec-startSec < 47*3600 || endSec-startSec > 49*3600 {
-			t.Errorf("expected a two day window, got %ds", endSec-startSec)
+		if endSec-startSec < 190*3600 || endSec-startSec > 194*3600 {
+			t.Errorf("expected an eight day window, got %ds", endSec-startSec)
 		}
 		start := time.Unix(startSec, 0).UTC()
 		payload := map[string]interface{}{"data": []map[string]interface{}{
@@ -366,7 +366,7 @@ func TestTidesFallsBackToStoredDataWhenBudgetIsSpent(t *testing.T) {
 	mk := func(at time.Time, kind string) TideEvent {
 		return TideEvent{Type: kind, TimeMs: at.UnixMilli(), Date: at.Format("2006-01-02"), Clock: at.Format("15:04"), HeightM: 1}
 	}
-	writeStoredTides("sf-tide|37.8063,-122.4659|MSL", storedTides{
+	writeStoredTides("sf-tide|37.8063,-122.4659|MSL|8d", storedTides{
 		Date: yesterday.Format("2006-01-02"),
 		Events: []TideEvent{
 			mk(yesterday.Add(6*time.Hour), "high"),
@@ -395,7 +395,7 @@ func TestTidesFallsBackToStoredDataWhenBudgetIsSpent(t *testing.T) {
 func TestTidesStoredDataFromEarlierDayStillTriggersRefresh(t *testing.T) {
 	setupTidesEnv(t, "test-key")
 	yesterday := time.Now().UTC().AddDate(0, 0, -1)
-	writeStoredTides("sf-tide|37.8063,-122.4659|MSL", storedTides{
+	writeStoredTides("sf-tide|37.8063,-122.4659|MSL|8d", storedTides{
 		Date:   yesterday.Format("2006-01-02"),
 		Events: []TideEvent{{Type: "high", TimeMs: yesterday.UnixMilli()}},
 	})
@@ -460,7 +460,7 @@ func TestTidesPassesDatumAndReturnsStation(t *testing.T) {
 
 func TestTidesChangingDatumRefetches(t *testing.T) {
 	setupTidesEnv(t, "test-key")
-	writeStoredTides("sf-tide|37.8063,-122.4659|LAT", storedTides{
+	writeStoredTides("sf-tide|37.8063,-122.4659|LAT|8d", storedTides{
 		Date:   time.Now().In(time.UTC).Format("2006-01-02"),
 		Events: []TideEvent{{Type: "high"}},
 	})
@@ -525,10 +525,24 @@ func TestTidesResponseCarriesSunTimesAndDaylight(t *testing.T) {
 	var calls int32
 	tidesTestServer(t, &calls)
 	l := getTides(t).Locations[0]
-	if len(l.Sun) != 2 || l.Sun[0].Date != l.Today || l.Sun[0].Sunrise == "" || l.Sun[0].Sunset == "" {
+	if len(l.Sun) != tidesDays || l.Sun[0].Date != l.Today || l.Sun[0].Sunrise == "" || l.Sun[0].Sunset == "" {
 		t.Fatalf("expected sun times for today and tomorrow, got %+v", l.Sun)
 	}
 	if l.Sun[0].Sunrise >= l.Sun[0].Sunset {
 		t.Fatalf("sunrise %s should be before sunset %s", l.Sun[0].Sunrise, l.Sun[0].Sunset)
+	}
+}
+
+func TestTidesStoredDataFromShorterWindowIsNotReused(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	writeStoredTides("sf-tide|37.8063,-122.4659|MSL", storedTides{
+		Date:   time.Now().In(time.UTC).Format("2006-01-02"),
+		Events: []TideEvent{{Type: "high"}},
+	})
+	var calls int32
+	tidesTestServer(t, &calls)
+	getTides(t)
+	if atomic.LoadInt32(&calls) != 1 {
+		t.Fatalf("data stored for a shorter window must not be reused, calls=%d", calls)
 	}
 }

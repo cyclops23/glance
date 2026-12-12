@@ -21,7 +21,7 @@ import (
 	"glance/config"
 )
 
-// /api/tides returns today's and tomorrow's high/low tides for each location in
+// /api/tides returns the next eight days of high/low tides for each location in
 // config tides.locations, from Stormglass. The API key comes from the
 // STORMGLASS_API_KEY env var. Results are cached per location per local day, so
 // a location costs one upstream request per day and ?refresh=1 is ignored. A hard
@@ -84,7 +84,7 @@ type stormglassExtreme struct {
 }
 
 const (
-	tidesDays     = 2
+	tidesDays     = 8
 	tidesCacheTTL = 12 * time.Hour
 
 	// tidesMaxDailyRequests caps upstream calls per UTC day (Stormglass resets its quota at 00:00 UTC).
@@ -277,7 +277,7 @@ func fetchTideLocation(apiKey, datum string, loc config.CityConfig) TideLocation
 
 	_, offset := now.Zone()
 	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, UTCOffsetSeconds: offset, Events: []TideEvent{}, Sun: sunDays(start, tz, loc.Lat, loc.Lon)}
-	storeKey := fmt.Sprintf("%s|%.4f,%.4f|%s", loc.ID, loc.Lat, loc.Lon, datum)
+	storeKey := fmt.Sprintf("%s|%.4f,%.4f|%s|%dd", loc.ID, loc.Lat, loc.Lon, datum, tidesDays)
 	stored, hasStored := readStoredTides(storeKey)
 	v, err := cachedNews("tides|"+storeKey+"|"+today, tidesCacheTTL, false, func() (interface{}, error) {
 		if hasStored && stored.Date == today {
