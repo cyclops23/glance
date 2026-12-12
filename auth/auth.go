@@ -258,15 +258,18 @@ func isHTTPSRequest(r *http.Request) bool {
 	return strings.EqualFold(proto, "https")
 }
 
-// trustForwardedHeaders is true on Vercel (which overwrites these headers) or when
-// GLANCE_TRUST_PROXY=1 marks a reverse proxy that does the same. Otherwise a client
-// could send a fresh X-Real-IP per request and dodge the PIN rate limiter.
-func trustForwardedHeaders() bool {
-	return isVercelRuntime() || strings.TrimSpace(os.Getenv("GLANCE_TRUST_PROXY")) == "1"
+// behindTrustedProxy is true when GLANCE_TRUST_PROXY=1 says every request arrives through a
+// reverse proxy (such as Caddy) that records the real client in X-Forwarded-For.
+func behindTrustedProxy() bool {
+	return strings.TrimSpace(os.Getenv("GLANCE_TRUST_PROXY")) == "1"
 }
 
+// clientIP returns the address used for PIN rate limiting. Forwarded headers are only honoured
+// on Vercel (which overwrites them) or behind a trusted proxy; otherwise a client could send a
+// fresh value per request and dodge the limiter. Behind a proxy only the rightmost
+// X-Forwarded-For entry is used, since proxies pass client-supplied X-Real-IP through untouched.
 func clientIP(r *http.Request) string {
-	if trustForwardedHeaders() {
+	if isVercelRuntime() {
 		for _, hdr := range []string{"X-Vercel-Forwarded-For", "X-Real-IP", "X-Forwarded-For"} {
 			if val := strings.TrimSpace(r.Header.Get(hdr)); val != "" {
 				if comma := strings.IndexByte(val, ','); comma >= 0 {
@@ -276,6 +279,11 @@ func clientIP(r *http.Request) string {
 					return val
 				}
 			}
+		}
+	} else if behindTrustedProxy() {
+		xff := r.Header.Get("X-Forwarded-For")
+		if val := strings.TrimSpace(xff[strings.LastIndexByte(xff, ',')+1:]); val != "" {
+			return val
 		}
 	}
 	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
