@@ -278,3 +278,20 @@ func TestTidesHeightUnitNormalization(t *testing.T) {
 		}
 	}
 }
+
+func TestTidesProviderNormalization(t *testing.T) {
+	cases := map[string]string{"": "stormglass", "stormglass": "stormglass", " Admiralty ": "admiralty", "ADMIRALTY": "admiralty", "worldtides": "stormglass"}
+	for in, want := range cases {
+		raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],"tides":{"provider":"` + in + `","locations":[{"id":"x","stationId":" 0587 "}]}}`
+		cfg, err := ParseAndNormalizeConfig([]byte(raw))
+		if err != nil {
+			t.Fatalf("ParseAndNormalizeConfig(%q) failed: %v", in, err)
+		}
+		if cfg.Tides.Provider != want {
+			t.Errorf("provider %q normalised to %q, want %q", in, cfg.Tides.Provider, want)
+		}
+		if cfg.Tides.Locations[0].StationID != "0587" {
+			t.Errorf("stationId should be trimmed, got %q", cfg.Tides.Locations[0].StationID)
+		}
+	}
+}

@@ -240,8 +240,8 @@ export function TidesDashboard(props: TidesDashboardProps) {
           <div class="tides-setup">
             <div class="tides-setup-title">Tides not configured</div>
             <div class="tides-setup-hint">
-              Set <code>STORMGLASS_API_KEY</code> in the environment and add coastal points to{' '}
-              <code>tides.locations</code> in the dashboard config.
+              Set <code>{data && data.provider === 'admiralty' ? 'ADMIRALTY_API_KEY' : 'STORMGLASS_API_KEY'}</code>{' '}
+              in the environment and add points to <code>tides.locations</code> in the dashboard config.
             </div>
           </div>
         ) : locations.length === 0 ? (
@@ -341,7 +341,9 @@ export function TidesDashboard(props: TidesDashboardProps) {
                                   {formatClockHHMM(row.event.clock, props.timeFormat)}
                                 </span>
                               ) : (
-                                <span class="tides-outlook-none">no daylight high</span>
+                                <span class="tides-outlook-none">
+                                  {row.hasData ? 'no daylight high' : 'no data'}
+                                </span>
                               )}
                               {row.event ? (
                                 <span class="tides-outlook-height">
