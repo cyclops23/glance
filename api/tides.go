@@ -2,12 +2,14 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,7 +23,8 @@ import (
 // /api/tides returns today's and tomorrow's high/low tides for each location in
 // config tides.locations, from Stormglass. The API key comes from the
 // STORMGLASS_API_KEY env var. Results are cached per location per local day, so
-// a location costs one upstream request per day and ?refresh=1 is ignored.
+// a location costs one upstream request per day and ?refresh=1 is ignored. A hard
+// cap of tidesMaxDailyRequests upstream calls per UTC day applies on top.
 //
 // Note: every helper for /api/tides lives in this file. Vercel treats each .go
 // file in api/ as a serverless entrypoint, so helper-only files there break
@@ -59,12 +62,55 @@ type stormglassExtreme struct {
 const (
 	tidesDays     = 2
 	tidesCacheTTL = 12 * time.Hour
+
+	// tidesMaxDailyRequests caps upstream calls per UTC day (Stormglass resets its quota at 00:00 UTC).
+	tidesMaxDailyRequests = 5
 )
 
 var (
 	stormglassBaseURL = "https://api.stormglass.io/v2"
 	tidesHTTPClient   = &http.Client{Timeout: 12 * time.Second}
+
+	errTidesBudget = errors.New("daily request limit reached")
+
+	tidesBudgetMu     sync.Mutex
+	tidesBudget       tidesBudgetState
+	tidesBudgetLoaded bool
+	tidesBudgetPath   = filepath.Join(os.TempDir(), "glance-tides-budget.json")
 )
+
+type tidesBudgetState struct {
+	Day   string `json:"day"` // YYYY-MM-DD in UTC
+	Count int    `json:"count"`
+}
+
+// takeTidesBudget reserves one upstream request for the current UTC day, or reports the cap is spent.
+// The count lives in memory and is mirrored to a file so a restart cannot reset it.
+func takeTidesBudget(now time.Time) bool {
+	tidesBudgetMu.Lock()
+	defer tidesBudgetMu.Unlock()
+
+	if !tidesBudgetLoaded {
+		tidesBudgetLoaded = true
+		if raw, err := os.ReadFile(tidesBudgetPath); err == nil {
+			_ = json.Unmarshal(raw, &tidesBudget)
+		}
+	}
+	day := now.UTC().Format("2006-01-02")
+	if tidesBudget.Day != day {
+		tidesBudget = tidesBudgetState{Day: day}
+	}
+	if tidesBudget.Count >= tidesMaxDailyRequests {
+		return false
+	}
+	tidesBudget.Count++
+	if raw, err := json.Marshal(tidesBudget); err == nil {
+		if err := os.WriteFile(tidesBudgetPath, raw, 0o600); err != nil {
+			log.Printf("[tides] could not persist request budget: %v", err)
+		}
+	}
+	return true
+}
 
 func stormglassAPIKey() string {
 	return strings.TrimSpace(os.Getenv("STORMGLASS_API_KEY"))
@@ -142,6 +188,9 @@ func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
 	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, Events: []TideEvent{}}
 	cacheKey := fmt.Sprintf("tides|%s|%.4f,%.4f|%s", loc.ID, loc.Lat, loc.Lon, today)
 	v, err := cachedNews(cacheKey, tidesCacheTTL, false, func() (interface{}, error) {
+		if !takeTidesBudget(time.Now()) {
+			return nil, errTidesBudget
+		}
 		raw, err := fetchStormglassExtremes(apiKey, loc.Lat, loc.Lon, start, end)
 		if err != nil {
 			return nil, err
