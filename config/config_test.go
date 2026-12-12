@@ -277,3 +277,33 @@ func TestTidesHeightUnitNormalization(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestsConfigDefaults(t *testing.T) {
+	cfg, err := ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}]}`))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Slides.Requests == nil || *cfg.Slides.Requests {
+		t.Fatalf("requests slide should default to off, got %+v", cfg.Slides.Requests)
+	}
+
+	raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"slides":{"requests":true},
+		"carousel":{"schedule":[{"slide":"Requests","seconds":20},{"slide":"request","seconds":25},{"slide":"jellyseerr","seconds":30}]}}`
+	cfg, err = ParseAndNormalizeConfig([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if !*cfg.Slides.Requests {
+		t.Fatalf("expected requests slide enabled")
+	}
+	want := []CarouselScheduleStep{{Slide: "requests", Seconds: 20}, {Slide: "requests", Seconds: 25}, {Slide: "requests", Seconds: 30}}
+	if len(cfg.Carousel.Schedule) != len(want) {
+		t.Fatalf("expected %d steps, got %+v", len(want), cfg.Carousel.Schedule)
+	}
+	for i := range want {
+		if cfg.Carousel.Schedule[i] != want[i] {
+			t.Fatalf("step %d: got %+v, want %+v", i, cfg.Carousel.Schedule[i], want[i])
+		}
+	}
+}
