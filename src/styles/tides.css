@@ -175,6 +175,10 @@
   padding: 8px 8px 4px 0;
 }
 
+.tides-outlook-past {
+  opacity: 0.5;
+}
+
 .tides-outlook-day {
   font-size: 12px;
   font-weight: 700;

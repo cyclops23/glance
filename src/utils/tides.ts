@@ -93,7 +93,7 @@ function weekdayShort(date: string): string {
   return WEEKDAYS_SHORT[dow] || '';
 }
 
-// The highest high tide that falls in daylight for each of the next 7 days after today
+// The highest high tide that falls in daylight for each of the 7 days starting today
 export function bestDaylightHighs(
   events: TideEvent[],
   sun: TideSunDay[] | undefined,
@@ -103,11 +103,11 @@ export function bestDaylightHighs(
   var i: number;
   if (sun && sun.length > 0) {
     for (i = 0; i < sun.length; i++) {
-      if (sun[i].date > today) dates.push(sun[i].date);
+      if (sun[i].date >= today) dates.push(sun[i].date);
     }
   } else {
     for (i = 0; i < events.length; i++) {
-      if (events[i].date > today && dates.indexOf(events[i].date) === -1) dates.push(events[i].date);
+      if (events[i].date >= today && dates.indexOf(events[i].date) === -1) dates.push(events[i].date);
     }
   }
   return dates.slice(0, 7).map(function (date) {
