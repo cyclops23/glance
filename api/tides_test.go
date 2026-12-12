@@ -32,6 +32,30 @@ func setupTidesEnv(t *testing.T, key string) {
 	resetNewsCache()
 	t.Cleanup(resetNewsCache)
 	resetTidesBudget(t)
+	resetTidesStore(t)
+}
+
+func resetTidesStore(t *testing.T) {
+	t.Helper()
+	origPath := tidesStorePath
+	tidesStorePath = filepath.Join(t.TempDir(), "tides-cache.json")
+	tidesStoreMu.Lock()
+	tidesStore = nil
+	tidesStoreLoaded = false
+	tidesStoreMu.Unlock()
+	t.Cleanup(func() { tidesStorePath = origPath })
+}
+
+func simulateRestart() {
+	resetNewsCache()
+	tidesStoreMu.Lock()
+	tidesStore = nil
+	tidesStoreLoaded = false
+	tidesStoreMu.Unlock()
+	tidesBudgetMu.Lock()
+	tidesBudget = tidesBudgetState{}
+	tidesBudgetLoaded = false
+	tidesBudgetMu.Unlock()
 }
 
 func resetTidesBudget(t *testing.T) {
@@ -265,5 +289,109 @@ func TestTidesHandlerNeverExceedsDailyBudgetOnRepeatedFailures(t *testing.T) {
 	}
 	if len(last.Locations) != 1 || last.Locations[0].Error != "daily request limit reached" {
 		t.Fatalf("expected the limit error once the budget is spent, got %+v", last.Locations)
+	}
+}
+
+func tidesTestServer(t *testing.T, calls *int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(calls, 1)
+		startSec, _ := strconv.ParseInt(r.URL.Query().Get("start"), 10, 64)
+		start := time.Unix(startSec, 0).UTC()
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"data": []map[string]interface{}{
+			{"time": start.Add(5 * time.Hour).Format(time.RFC3339), "height": 1.2, "type": "high"},
+			{"time": start.Add(30 * time.Hour).Format(time.RFC3339), "height": 1.4, "type": "high"},
+		}})
+	}))
+	origBase := stormglassBaseURL
+	stormglassBaseURL = srv.URL
+	t.Cleanup(func() { stormglassBaseURL = origBase; srv.Close() })
+	return srv
+}
+
+func getTides(t *testing.T) TidesResponse {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+	var parsed TidesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	return parsed
+}
+
+func TestTidesDataSurvivesRestartWithoutNewRequest(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	var calls int32
+	tidesTestServer(t, &calls)
+
+	first := getTides(t)
+	simulateRestart()
+	second := getTides(t)
+
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("expected 1 upstream call across a restart, got %d", got)
+	}
+	if len(first.Locations[0].Events) != 2 || len(second.Locations[0].Events) != 2 || second.Locations[0].Error != "" {
+		t.Fatalf("expected the stored events after a restart, got %+v", second.Locations)
+	}
+	if first.Locations[0].Events[0].TimeMs != second.Locations[0].Events[0].TimeMs {
+		t.Fatalf("stored events differ from the fetched ones: %+v vs %+v", first.Locations[0].Events, second.Locations[0].Events)
+	}
+}
+
+func TestTidesFallsBackToStoredDataWhenBudgetIsSpent(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().In(loc)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	yesterday := todayStart.AddDate(0, 0, -1)
+
+	mk := func(at time.Time, kind string) TideEvent {
+		return TideEvent{Type: kind, TimeMs: at.UnixMilli(), Date: at.Format("2006-01-02"), Clock: at.Format("15:04"), HeightM: 1}
+	}
+	writeStoredTides("sf-tide|37.8063,-122.4659", storedTides{
+		Date: yesterday.Format("2006-01-02"),
+		Events: []TideEvent{
+			mk(yesterday.Add(6*time.Hour), "high"),
+			mk(todayStart.Add(7*time.Hour), "high"),
+			mk(todayStart.Add(13*time.Hour), "low"),
+		},
+	})
+	tidesBudgetMu.Lock()
+	tidesBudget = tidesBudgetState{Day: time.Now().UTC().Format("2006-01-02"), Count: tidesMaxDailyRequests}
+	tidesBudgetLoaded = true
+	tidesBudgetMu.Unlock()
+
+	var calls int32
+	tidesTestServer(t, &calls)
+	got := getTides(t)
+
+	if atomic.LoadInt32(&calls) != 0 {
+		t.Fatal("no upstream call is allowed once the budget is spent")
+	}
+	l := got.Locations[0]
+	if l.Error != "" || len(l.Events) != 2 {
+		t.Fatalf("expected the two stored events from today onwards, got %+v", l)
+	}
+}
+
+func TestTidesStoredDataFromEarlierDayStillTriggersRefresh(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	yesterday := time.Now().UTC().AddDate(0, 0, -1)
+	writeStoredTides("sf-tide|37.8063,-122.4659", storedTides{
+		Date:   yesterday.Format("2006-01-02"),
+		Events: []TideEvent{{Type: "high", TimeMs: yesterday.UnixMilli()}},
+	})
+
+	var calls int32
+	tidesTestServer(t, &calls)
+	got := getTides(t)
+
+	if atomic.LoadInt32(&calls) != 1 || len(got.Locations[0].Events) != 2 {
+		t.Fatalf("expected a refresh for a new day, calls=%d locations=%+v", calls, got.Locations)
 	}
 }
