@@ -33,6 +33,7 @@ import { CityCard } from './components/CityCard';
 import { STOCKS_STORAGE_KEY, StocksDashboard } from './components/StocksDashboard';
 import { CalendarDashboard } from './components/CalendarDashboard';
 import { NEWS_STORAGE_KEY, NewsDashboard } from './components/NewsDashboard';
+import { TIDES_STORAGE_KEY, TidesDashboard } from './components/TidesDashboard';
 import { PhotosDashboard } from './components/PhotosDashboard';
 import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
@@ -44,10 +45,11 @@ var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
-var TOTAL_SLIDES = 6;
+var TIDES_SLIDE = 6;
+var TOTAL_SLIDES = 7;
 
 
 interface ResolvedRotationStep {
@@ -76,6 +78,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'world' || lower === 'map') return 3;
   if (lower === 'news' || lower === 'headlines') return NEWS_SLIDE;
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
+  if (lower === 'tides' || lower === 'tide') return TIDES_SLIDE;
   return -1;
 }
 
@@ -87,6 +90,7 @@ function resolveEnabledSlides(
     world?: boolean;
     news?: boolean;
     photos?: boolean;
+    tides?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -96,6 +100,7 @@ function resolveEnabledSlides(
     3: !raw || raw.world !== false,
     4: !raw || raw.news !== false,
     5: !raw || raw.photos !== false,
+    6: !!raw && raw.tides === true,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -329,6 +334,7 @@ var CACHED_DATA_KEYS = [
   STOCKS_STORAGE_KEY,
   WORLD_STORAGE_KEY,
   NEWS_STORAGE_KEY,
+  TIDES_STORAGE_KEY,
 ];
 
 function clearCachedDashboardData(): void {
@@ -821,6 +827,7 @@ function DashboardShell(props: DashboardShellProps) {
                 window.localStorage.removeItem(STOCKS_STORAGE_KEY);
                 window.localStorage.removeItem(WORLD_STORAGE_KEY);
                 window.localStorage.removeItem(NEWS_STORAGE_KEY);
+                window.localStorage.removeItem(TIDES_STORAGE_KEY);
               } catch (_err) {
                 // Ignore storage errors
               }
@@ -1200,6 +1207,8 @@ function DashboardShell(props: DashboardShellProps) {
     topThemeColor = '#060911';
   } else if (activeSlide === 3) {
     topThemeColor = '#091120';
+  } else if (activeSlide === TIDES_SLIDE) {
+    topThemeColor = '#06192b';
   } else {
     topThemeColor = '#0b1322';
   }
@@ -1580,6 +1589,21 @@ function DashboardShell(props: DashboardShellProps) {
           />
         </section>
         ) : null}
+        {/* Slide 6: Tides (Stormglass high/low tide times) */}
+        {enabledSlides[TIDES_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== TIDES_SLIDE}>
+          <TidesDashboard
+            isActive={activeSlide === TIDES_SLIDE && !ambientVisible}
+            preload={preloadReady && !ambientVisible}
+            nowMs={nowMs}
+            units={units}
+            timeFormat={timeFormat}
+            isRefreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            onUnauthorized={props.onUnauthorized}
+          />
+        </section>
+        ) : null}
       </div>
 
       {/* Vertical side rail dashboard switcher + minimalist auto-rotate countdown pill */}
@@ -1834,6 +1858,46 @@ function DashboardShell(props: DashboardShellProps) {
             <rect x="3" y="4" width="18" height="16" rx="2.5" />
             <circle cx="8.5" cy="9.5" r="1.5" />
             <path d="M21 15.5l-5-5L5 20" />
+          </svg>
+        </button>
+        ) : null}
+
+        {enabledSlides[TIDES_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === TIDES_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () {
+            handleManualSlideSelect(TIDES_SLIDE);
+          }}
+          title={
+            activeSlide === TIDES_SLIDE && isRotatePaused
+              ? 'Tides (auto-rotate paused)'
+              : 'Tides dashboard'
+          }
+          aria-label="Tides dashboard"
+          aria-current={activeSlide === TIDES_SLIDE ? 'page' : undefined}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="ctrl-svg"
+            aria-hidden="true"
+          >
+            <path d="M2.5 9c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
+            <path d="M2.5 14c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
+            <path d="M2.5 19c2.2 0 2.2-2 4.4-2s2.2 2 4.4 2 2.2-2 4.4-2 2.2 2 4.4 2" />
           </svg>
         </button>
         ) : null}

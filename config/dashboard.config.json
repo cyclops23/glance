@@ -22,7 +22,8 @@
     "calendar": true,
     "world": true,
     "news": true,
-    "photos": true
+    "photos": true,
+    "tides": true
   },
   "carousel": {
     "autoRotate": true,
@@ -33,6 +34,7 @@
       { "slide": "stocks", "seconds": 15 },
       { "slide": "calendar", "seconds": 15 },
       { "slide": "world", "seconds": 15 },
+      { "slide": "tides", "seconds": 15 },
       { "slide": "news", "seconds": 30 },
       { "slide": "photos", "seconds": 30 }
     ]
@@ -131,6 +133,18 @@
       "timezone": "Australia/Sydney"
     }
   ],
+  "tides": {
+    "locations": [
+      {
+        "id": "san-francisco",
+        "name": "San Francisco",
+        "region": "CA",
+        "lat": 37.8063,
+        "lon": -122.4659,
+        "timezone": "America/Los_Angeles"
+      }
+    ]
+  },
   "stocks": {
     "defaultRange": "1d",
     "symbols": [

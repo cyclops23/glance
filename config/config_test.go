@@ -14,6 +14,7 @@ func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 		{Slide: "stocks", Seconds: 15},
 		{Slide: "calendar", Seconds: 15},
 		{Slide: "world", Seconds: 15},
+		{Slide: "tides", Seconds: 15},
 		{Slide: "news", Seconds: 30},
 		{Slide: "photos", Seconds: 30},
 	}
@@ -198,5 +199,33 @@ func TestHolidayThemesConfig(t *testing.T) {
 	x, ok := cfg.Photos.HolidayThemes["christmas"]
 	if !ok || x.Enabled == nil || !*x.Enabled || x.Start != "12-01" || x.End != "12-31" {
 		t.Fatalf("unexpected christmas override: %+v", x)
+	}
+}
+
+func TestTidesConfigDefaults(t *testing.T) {
+	cfg, err := ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}]}`))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Slides.Tides == nil || *cfg.Slides.Tides {
+		t.Fatalf("tides slide should default to off, got %+v", cfg.Slides.Tides)
+	}
+
+	raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"slides":{"tides":true},
+		"carousel":{"schedule":[{"slide":"Tide","seconds":20}]},
+		"tides":{"locations":[{"id":"1"},{"id":"2"},{"id":"3"},{"id":"4"},{"id":"5"}]}}`
+	cfg, err = ParseAndNormalizeConfig([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if !*cfg.Slides.Tides {
+		t.Fatalf("expected tides slide enabled")
+	}
+	if len(cfg.Tides.Locations) != MaxTideLocations {
+		t.Fatalf("expected %d locations after cap, got %d", MaxTideLocations, len(cfg.Tides.Locations))
+	}
+	if len(cfg.Carousel.Schedule) != 1 || cfg.Carousel.Schedule[0] != (CarouselScheduleStep{Slide: "tides", Seconds: 20}) {
+		t.Fatalf("expected tide alias to normalize to tides, got %+v", cfg.Carousel.Schedule)
 	}
 }

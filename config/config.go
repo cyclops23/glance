@@ -11,6 +11,9 @@ import (
 	"sync"
 )
 
+// MaxTideLocations caps tide points because each one costs a Stormglass request per day.
+const MaxTideLocations = 4
+
 //go:embed dashboard.config.json
 var embeddedConfigJSON []byte
 
@@ -48,6 +51,7 @@ type SlidesConfig struct {
 	World    *bool `json:"world"`
 	News     *bool `json:"news"`
 	Photos   *bool `json:"photos"`
+	Tides    *bool `json:"tides"` // opt-in: defaults to false when omitted
 }
 
 type CarouselScheduleStep struct {
@@ -105,6 +109,13 @@ type CityConfig struct {
 	Timezone string  `json:"timezone"`
 }
 
+// TidesConfig lists the coastal points shown on the tides slide. The Stormglass
+// API key is never configured here: it comes from STORMGLASS_API_KEY, because
+// /api/weather echoes this config to the browser.
+type TidesConfig struct {
+	Locations []CityConfig `json:"locations"`
+}
+
 type StockSymbolConfig struct {
 	Symbol string `json:"symbol"`
 	Label  string `json:"label"`
@@ -131,6 +142,7 @@ type DashboardConfig struct {
 	World            WorldConfig     `json:"world"`
 	Cities           []CityConfig    `json:"cities"`
 	Stocks           StocksConfig    `json:"stocks"`
+	Tides            TidesConfig     `json:"tides"`
 }
 
 // LoadNormalizedConfig returns the normalized dashboard config and version hash,
@@ -245,6 +257,13 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		v := true
 		cfg.Slides.Weather = &v
 	}
+	if cfg.Slides.Tides == nil {
+		v := false
+		cfg.Slides.Tides = &v
+	}
+	if len(cfg.Tides.Locations) > MaxTideLocations {
+		cfg.Tides.Locations = cfg.Tides.Locations[:MaxTideLocations]
+	}
 	if strings.TrimSpace(cfg.Stocks.DefaultRange) == "" {
 		cfg.Stocks.DefaultRange = "1d"
 	}
@@ -306,6 +325,8 @@ func normalizeCarouselSlideName(raw string) string {
 		return "world"
 	case "news", "headlines":
 		return "news"
+	case "tide", "tides":
+		return "tides"
 	default:
 		return ""
 	}

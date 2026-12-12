@@ -1,0 +1,209 @@
+package handler
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"glance/auth"
+	"glance/config"
+)
+
+// /api/tides returns today's and tomorrow's high/low tides for each location in
+// config tides.locations, from Stormglass. The API key comes from the
+// STORMGLASS_API_KEY env var. Results are cached per location per local day, so
+// a location costs one upstream request per day and ?refresh=1 is ignored.
+//
+// Note: every helper for /api/tides lives in this file. Vercel treats each .go
+// file in api/ as a serverless entrypoint, so helper-only files there break
+// the build.
+
+type TideEvent struct {
+	Type    string  `json:"type"` // "high" or "low"
+	TimeMs  int64   `json:"timeMs"`
+	Date    string  `json:"date"`  // YYYY-MM-DD in the location's timezone
+	Clock   string  `json:"clock"` // HH:MM (24h) in the location's timezone
+	HeightM float64 `json:"heightM"`
+}
+
+type TideLocation struct {
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Region string      `json:"region"`
+	Today  string      `json:"today"` // YYYY-MM-DD in the location's timezone
+	Events []TideEvent `json:"events"`
+	Error  string      `json:"error,omitempty"`
+}
+
+type TidesResponse struct {
+	FetchedAt  string         `json:"fetchedAt"`
+	Configured bool           `json:"configured"` // STORMGLASS_API_KEY set and at least one location
+	Locations  []TideLocation `json:"locations"`
+}
+
+type stormglassExtreme struct {
+	Time   string  `json:"time"`
+	Height float64 `json:"height"`
+	Type   string  `json:"type"`
+}
+
+const (
+	tidesDays     = 2
+	tidesCacheTTL = 12 * time.Hour
+)
+
+var (
+	stormglassBaseURL = "https://api.stormglass.io/v2"
+	tidesHTTPClient   = &http.Client{Timeout: 12 * time.Second}
+)
+
+func stormglassAPIKey() string {
+	return strings.TrimSpace(os.Getenv("STORMGLASS_API_KEY"))
+}
+
+// TidesHandler serves GET /api/tides on Vercel (and locally via cmd/devserver).
+func TidesHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		auth.WriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !auth.RequireAuth(w, r) {
+		return
+	}
+
+	cfg, _, isDevDisk, err := config.LoadNormalizedConfig()
+	if err != nil {
+		auth.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("invalid dashboard config: %v", err))
+		return
+	}
+
+	apiKey := stormglassAPIKey()
+	resp := TidesResponse{
+		FetchedAt:  time.Now().UTC().Format(time.RFC3339),
+		Configured: apiKey != "" && len(cfg.Tides.Locations) > 0,
+		Locations:  []TideLocation{},
+	}
+	if resp.Configured {
+		resp.Locations = make([]TideLocation, len(cfg.Tides.Locations))
+		var wg sync.WaitGroup
+		for i, loc := range cfg.Tides.Locations {
+			wg.Add(1)
+			go func(i int, loc config.CityConfig) {
+				defer wg.Done()
+				resp.Locations[i] = fetchTideLocation(apiKey, loc)
+			}(i, loc)
+		}
+		wg.Wait()
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if isDevDisk || auth.IsRequired() {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=600")
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
+	tz := loadTimezoneSafe(loc.Timezone)
+	now := time.Now().In(tz)
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, tz)
+	end := start.AddDate(0, 0, tidesDays)
+	today := start.Format("2006-01-02")
+
+	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, Events: []TideEvent{}}
+	cacheKey := fmt.Sprintf("tides|%s|%.4f,%.4f|%s", loc.ID, loc.Lat, loc.Lon, today)
+	v, err := cachedNews(cacheKey, tidesCacheTTL, false, func() (interface{}, error) {
+		raw, err := fetchStormglassExtremes(apiKey, loc.Lat, loc.Lon, start, end)
+		if err != nil {
+			return nil, err
+		}
+		return mapTideEvents(raw, tz, start, end), nil
+	})
+	if err != nil {
+		log.Printf("[tides] %q failed: %v", loc.Name, err)
+		out.Error = err.Error()
+		return out
+	}
+	out.Events = v.([]TideEvent)
+	return out
+}
+
+func fetchStormglassExtremes(apiKey string, lat, lon float64, start, end time.Time) ([]stormglassExtreme, error) {
+	params := url.Values{}
+	params.Set("lat", strconv.FormatFloat(lat, 'f', 4, 64))
+	params.Set("lng", strconv.FormatFloat(lon, 'f', 4, 64))
+	params.Set("start", strconv.FormatInt(start.Unix(), 10))
+	params.Set("end", strconv.FormatInt(end.Unix(), 10))
+
+	req, err := http.NewRequest(http.MethodGet, stormglassBaseURL+"/tide/extremes/point?"+params.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", apiKey)
+
+	resp, err := tidesHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusPaymentRequired:
+		return nil, fmt.Errorf("daily quota exceeded")
+	case http.StatusForbidden:
+		return nil, fmt.Errorf("API key rejected")
+	default:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("upstream returned status %d", resp.StatusCode)
+	}
+
+	var body struct {
+		Data []stormglassExtreme `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+		return nil, err
+	}
+	return body.Data, nil
+}
+
+// mapTideEvents keeps high/low extremes inside [start, end), sorted by time,
+// with date and clock converted to the location's timezone.
+func mapTideEvents(data []stormglassExtreme, tz *time.Location, start, end time.Time) []TideEvent {
+	events := make([]TideEvent, 0, len(data))
+	for _, d := range data {
+		kind := strings.ToLower(d.Type)
+		if kind != "high" && kind != "low" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, d.Time)
+		if err != nil || t.Before(start) || !t.Before(end) {
+			continue
+		}
+		local := t.In(tz)
+		events = append(events, TideEvent{
+			Type:    kind,
+			TimeMs:  t.UnixMilli(),
+			Date:    local.Format("2006-01-02"),
+			Clock:   local.Format("15:04"),
+			HeightM: d.Height,
+		})
+	}
+	sort.Slice(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
+	return events
+}

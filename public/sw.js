@@ -69,7 +69,7 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  /* Network-first for the other same-origin APIs (weather, stocks, world, news) with cached fallback during Wi-Fi blips */
+  /* Network-first for the other same-origin APIs (weather, stocks, world, news, tides) with cached fallback during Wi-Fi blips */
   if (url.indexOf(apiPrefix) === 0) {
     event.respondWith(
       fetch(req).then(function (resp) {

@@ -22,7 +22,7 @@ interface RefreshConfig {
   dailyReloadHour: number;
 }
 
-type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news';
+type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides';
 
 interface SlidesConfig {
   weather?: boolean;
@@ -31,10 +31,11 @@ interface SlidesConfig {
   world?: boolean;
   news?: boolean;
   photos?: boolean;
+  tides?: boolean;
 }
 
 export interface CarouselScheduleStep {
-  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines';
+  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide';
   seconds: number;
 }
 
@@ -391,4 +392,27 @@ export interface NewsResponse {
   configured: boolean;
   tldr: boolean; // GEMINI_API_KEY is set, so /api/summary can write TL;DRs
   feeds: NewsFeed[];
+}
+
+export interface TideEvent {
+  type: 'high' | 'low';
+  timeMs: number;
+  date: string; // YYYY-MM-DD in the location's timezone
+  clock: string; // HH:MM (24h) in the location's timezone
+  heightM: number;
+}
+
+export interface TideLocation {
+  id: string;
+  name: string;
+  region: string;
+  today: string; // YYYY-MM-DD in the location's timezone
+  events: TideEvent[];
+  error?: string;
+}
+
+export interface TidesResponse {
+  fetchedAt: string;
+  configured: boolean; // STORMGLASS_API_KEY set and at least one location configured
+  locations: TideLocation[];
 }

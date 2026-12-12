@@ -1,0 +1,171 @@
+package handler
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+const tidesTestConfig = `{
+	"cities": [{"id":"sf","name":"San Francisco","region":"CA","lat":37.77,"lon":-122.42,"timezone":"America/Los_Angeles"}],
+	"tides": {"locations": [
+		{"id":"sf-tide","name":"San Francisco","region":"CA","lat":37.8063,"lon":-122.4659,"timezone":"America/Los_Angeles"}
+	]}
+}`
+
+func setupTidesEnv(t *testing.T, key string) {
+	t.Helper()
+	t.Setenv("GLANCE_PASSCODE", "")
+	t.Setenv("VERCEL", "")
+	t.Setenv("STORMGLASS_API_KEY", key)
+	cfgPath := filepath.Join(t.TempDir(), "dashboard.config.json")
+	if err := os.WriteFile(cfgPath, []byte(tidesTestConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GLANCE_DEV_CONFIG_PATH", cfgPath)
+	resetNewsCache()
+	t.Cleanup(resetNewsCache)
+}
+
+func TestMapTideEvents(t *testing.T) {
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 12, 0, 0, 0, 0, loc)
+	end := start.AddDate(0, 0, 2)
+	data := []stormglassExtreme{
+		{Time: "2026-12-12T20:00:00+00:00", Height: 1.5, Type: "high"},
+		{Time: "2026-12-12T08:41:28+00:00", Height: -0.2, Type: "low"},
+		{Time: "2026-12-12T07:00:00+00:00", Height: 1.0, Type: "high"},
+		{Time: "2026-12-12T10:00:00+00:00", Height: 1.0, Type: "weird"},
+		{Time: "not-a-time", Height: 1.0, Type: "high"},
+		{Time: "2026-12-14T09:00:00+00:00", Height: 1.0, Type: "low"},
+	}
+
+	got := mapTideEvents(data, loc, start, end)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 events (pre-midnight, unknown type, bad time and out-of-window dropped), got %+v", got)
+	}
+	if got[0].Type != "low" || got[0].Date != "2026-12-12" || got[0].Clock != "00:41" {
+		t.Fatalf("unexpected first event (want sorted, local time): %+v", got[0])
+	}
+	if got[1].Type != "high" || got[1].Clock != "12:00" || got[1].HeightM != 1.5 {
+		t.Fatalf("unexpected second event: %+v", got[1])
+	}
+}
+
+func TestTidesHandlerFetchesOncePerDay(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		if r.URL.Path != "/tide/extremes/point" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "test-key" {
+			t.Errorf("missing Authorization header, got %q", r.Header.Get("Authorization"))
+		}
+		q := r.URL.Query()
+		if q.Get("lat") != "37.8063" || q.Get("lng") != "-122.4659" {
+			t.Errorf("unexpected coordinates: %v", q)
+		}
+		startSec, _ := strconv.ParseInt(q.Get("start"), 10, 64)
+		endSec, _ := strconv.ParseInt(q.Get("end"), 10, 64)
+		if endSec-startSec < 47*3600 || endSec-startSec > 49*3600 {
+			t.Errorf("expected a two day window, got %ds", endSec-startSec)
+		}
+		start := time.Unix(startSec, 0).UTC()
+		payload := map[string]interface{}{"data": []map[string]interface{}{
+			{"time": start.Add(5 * time.Hour).Format(time.RFC3339), "height": 1.2, "type": "high"},
+			{"time": start.Add(11 * time.Hour).Format(time.RFC3339), "height": -0.1, "type": "low"},
+			{"time": start.Add(30 * time.Hour).Format(time.RFC3339), "height": 1.4, "type": "high"},
+		}}
+		_ = json.NewEncoder(w).Encode(payload)
+	}))
+	defer srv.Close()
+	origBase := stormglassBaseURL
+	stormglassBaseURL = srv.URL
+	defer func() { stormglassBaseURL = origBase }()
+
+	var parsed TidesResponse
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides?refresh=1", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+			t.Fatalf("invalid json: %v", err)
+		}
+	}
+
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("expected 1 upstream call (cached, refresh ignored), got %d", got)
+	}
+	if !parsed.Configured || len(parsed.Locations) != 1 {
+		t.Fatalf("unexpected response: %+v", parsed)
+	}
+	l := parsed.Locations[0]
+	if l.Name != "San Francisco" || len(l.Events) != 3 || l.Error != "" || l.Today == "" {
+		t.Fatalf("unexpected location: %+v", l)
+	}
+	if l.Events[0].Type != "high" || l.Events[1].Type != "low" {
+		t.Fatalf("unexpected event order: %+v", l.Events)
+	}
+}
+
+func TestTidesHandlerReportsUpstreamError(t *testing.T) {
+	setupTidesEnv(t, "test-key")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPaymentRequired)
+		_, _ = w.Write([]byte(`{"errors":{"key":"quota"}}`))
+	}))
+	defer srv.Close()
+	origBase := stormglassBaseURL
+	stormglassBaseURL = srv.URL
+	defer func() { stormglassBaseURL = origBase }()
+
+	rec := httptest.NewRecorder()
+	TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 with per-location error, got %d", rec.Code)
+	}
+	var parsed TidesResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &parsed)
+	if len(parsed.Locations) != 1 || parsed.Locations[0].Error != "daily quota exceeded" || len(parsed.Locations[0].Events) != 0 {
+		t.Fatalf("unexpected response: %+v", parsed)
+	}
+}
+
+func TestTidesHandlerNotConfiguredWithoutKey(t *testing.T) {
+	setupTidesEnv(t, "")
+	rec := httptest.NewRecorder()
+	TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var parsed TidesResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &parsed)
+	if parsed.Configured || len(parsed.Locations) != 0 {
+		t.Fatalf("expected unconfigured empty response, got %+v", parsed)
+	}
+}
+
+func TestTidesHandlerRequiresAuth(t *testing.T) {
+	t.Setenv("GLANCE_PASSCODE", "2468")
+	t.Setenv("GLANCE_SESSION_SECRET", "test-session-secret-0123456789abcdef")
+	t.Setenv("VERCEL", "1")
+	rec := httptest.NewRecorder()
+	TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+}
