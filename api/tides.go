@@ -24,7 +24,8 @@ import (
 // config tides.locations, from Stormglass. The API key comes from the
 // STORMGLASS_API_KEY env var. Results are cached per location per local day, so
 // a location costs one upstream request per day and ?refresh=1 is ignored. A hard
-// cap of tidesMaxDailyRequests upstream calls per UTC day applies on top.
+// cap of tidesMaxDailyRequests upstream calls per UTC day applies on top. The latest data
+// is also stored on disk, so a restart reuses it and a spent budget still shows it.
 //
 // Note: every helper for /api/tides lives in this file. Vercel treats each .go
 // file in api/ as a serverless entrypoint, so helper-only files there break
@@ -78,6 +79,20 @@ var (
 	tidesBudgetLoaded bool
 	tidesBudgetPath   = filepath.Join(os.TempDir(), "glance-tides-budget.json")
 )
+
+var (
+	tidesStoreMu     sync.Mutex
+	tidesStore       map[string]storedTides
+	tidesStoreLoaded bool
+	tidesStorePath   = filepath.Join(os.TempDir(), "glance-tides-cache.json")
+)
+
+// storedTides is the last successful fetch for one location, kept on disk so a rebuilt
+// container reuses it instead of spending a request, and can still show it once the budget is spent.
+type storedTides struct {
+	Date   string      `json:"date"` // local date the data was fetched for
+	Events []TideEvent `json:"events"`
+}
 
 type tidesBudgetState struct {
 	Day   string `json:"day"` // YYYY-MM-DD in UTC
@@ -178,6 +193,50 @@ func tidesCacheableAtEdge(resp TidesResponse) bool {
 	return true
 }
 
+func readStoredTides(key string) (storedTides, bool) {
+	tidesStoreMu.Lock()
+	defer tidesStoreMu.Unlock()
+	loadTidesStoreLocked()
+	st, ok := tidesStore[key]
+	return st, ok
+}
+
+func writeStoredTides(key string, st storedTides) {
+	tidesStoreMu.Lock()
+	defer tidesStoreMu.Unlock()
+	loadTidesStoreLocked()
+	tidesStore[key] = st
+	if raw, err := json.Marshal(tidesStore); err == nil {
+		if err := os.WriteFile(tidesStorePath, raw, 0o600); err != nil {
+			log.Printf("[tides] could not persist tide data: %v", err)
+		}
+	}
+}
+
+func loadTidesStoreLocked() {
+	if tidesStoreLoaded {
+		return
+	}
+	tidesStoreLoaded = true
+	tidesStore = map[string]storedTides{}
+	if raw, err := os.ReadFile(tidesStorePath); err == nil {
+		_ = json.Unmarshal(raw, &tidesStore)
+		if tidesStore == nil {
+			tidesStore = map[string]storedTides{}
+		}
+	}
+}
+
+func eventsFrom(events []TideEvent, start time.Time) []TideEvent {
+	out := make([]TideEvent, 0, len(events))
+	for _, ev := range events {
+		if ev.TimeMs >= start.UnixMilli() {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
 	tz := loadTimezoneSafe(loc.Timezone)
 	now := time.Now().In(tz)
@@ -186,8 +245,12 @@ func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
 	today := start.Format("2006-01-02")
 
 	out := TideLocation{ID: loc.ID, Name: loc.Name, Region: loc.Region, Today: today, Events: []TideEvent{}}
-	cacheKey := fmt.Sprintf("tides|%s|%.4f,%.4f|%s", loc.ID, loc.Lat, loc.Lon, today)
-	v, err := cachedNews(cacheKey, tidesCacheTTL, false, func() (interface{}, error) {
+	storeKey := fmt.Sprintf("%s|%.4f,%.4f", loc.ID, loc.Lat, loc.Lon)
+	stored, hasStored := readStoredTides(storeKey)
+	v, err := cachedNews("tides|"+storeKey+"|"+today, tidesCacheTTL, false, func() (interface{}, error) {
+		if hasStored && stored.Date == today {
+			return stored.Events, nil
+		}
 		if !takeTidesBudget(time.Now()) {
 			return nil, errTidesBudget
 		}
@@ -195,10 +258,18 @@ func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
 		if err != nil {
 			return nil, err
 		}
-		return mapTideEvents(raw, tz, start, end), nil
+		events := mapTideEvents(raw, tz, start, end)
+		writeStoredTides(storeKey, storedTides{Date: today, Events: events})
+		return events, nil
 	})
 	if err != nil {
 		log.Printf("[tides] %q failed: %v", loc.Name, err)
+		if hasStored {
+			if events := eventsFrom(stored.Events, start); len(events) > 0 {
+				out.Events = events
+				return out
+			}
+		}
 		out.Error = err.Error()
 		return out
 	}
