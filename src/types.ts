@@ -22,7 +22,7 @@ interface RefreshConfig {
   dailyReloadHour: number;
 }
 
-type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides';
+type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides' | 'requests';
 
 interface SlidesConfig {
   weather?: boolean;
@@ -32,10 +32,11 @@ interface SlidesConfig {
   news?: boolean;
   photos?: boolean;
   tides?: boolean;
+  requests?: boolean;
 }
 
 export interface CarouselScheduleStep {
-  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide';
+  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide' | 'request' | 'jellyseerr';
   seconds: number;
 }
 
@@ -418,4 +419,41 @@ export interface TidesResponse {
   configured: boolean; // STORMGLASS_API_KEY set and at least one location configured
   heightUnit?: 'auto' | 'm' | 'ft' | 'ft-in'; // from tides.heightUnit
   locations: TideLocation[];
+}
+
+export type RequestsAvailability = '' | 'pending' | 'processing' | 'partial' | 'available';
+
+export interface RequestsMedia {
+  id: number;
+  mediaType: 'movie' | 'tv';
+  title: string;
+  year: string;
+  posterPath: string;
+  overview: string;
+  availability: RequestsAvailability;
+}
+
+export interface RequestsSearchResponse {
+  configured: boolean;
+  query: string;
+  results: RequestsMedia[];
+}
+
+export interface RequestsItem {
+  id: number;
+  mediaType: 'movie' | 'tv';
+  tmdbId: number;
+  title: string;
+  year: string;
+  posterPath: string;
+  status: 'pending' | 'approved' | 'declined' | 'failed' | 'completed' | 'unknown';
+  availability: RequestsAvailability;
+  requestedBy: string;
+  createdAt: string;
+}
+
+export interface RequestsRecentResponse {
+  configured: boolean;
+  fetchedAt: string;
+  requests: RequestsItem[];
 }
