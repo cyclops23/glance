@@ -302,8 +302,9 @@
 }
 
 .tides-row-height {
-  font-size: 13px;
-  color: var(--text-muted);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -319,8 +320,11 @@
   background-color: rgba(56, 189, 248, 0.14);
 }
 
-.tides-row-next .tides-row-time {
-  font-weight: 500;
+.tides-row-next .tides-row-kind,
+.tides-row-next .tides-row-time,
+.tides-row-next .tides-row-height {
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 .tides-empty,
