@@ -115,6 +115,8 @@ type CityConfig struct {
 // /api/weather echoes this config to the browser.
 type TidesConfig struct {
 	Locations []CityConfig `json:"locations"`
+	// Datum is the reference level for tide heights: MSL (default), LAT, MLLW, MLW, MHW, MHHW or HAT.
+	Datum string `json:"datum"`
 	// HeightUnit is "auto" (feet when units is F, else metres), "m", "ft" or "ft-in" (feet and inches).
 	HeightUnit string `json:"heightUnit"`
 }
@@ -266,6 +268,7 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		cfg.Slides.Tides = &v
 	}
 	cfg.Tides.HeightUnit = normalizeTideHeightUnit(cfg.Tides.HeightUnit)
+	cfg.Tides.Datum = normalizeTideDatum(cfg.Tides.Datum)
 	if len(cfg.Tides.Locations) > MaxTideLocations {
 		cfg.Tides.Locations = cfg.Tides.Locations[:MaxTideLocations]
 	}
@@ -281,6 +284,15 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func normalizeTideDatum(raw string) string {
+	switch d := strings.ToUpper(strings.TrimSpace(raw)); d {
+	case "LAT", "MLLW", "MLW", "MSL", "MHW", "MHHW", "HAT":
+		return d
+	default:
+		return "MSL"
+	}
 }
 
 func normalizeTideHeightUnit(raw string) string {
