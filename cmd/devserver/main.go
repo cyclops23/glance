@@ -73,13 +73,15 @@ func main() {
 	mux.HandleFunc("/api/world", handler.WorldHandler)
 	mux.HandleFunc("/api/news", handler.NewsHandler)
 	mux.HandleFunc("/api/tides", handler.TidesHandler)
+	mux.HandleFunc("/api/requests", handler.RequestsHandler)
+	mux.HandleFunc("/api/requests/", handler.RequestsHandler)
 	mux.HandleFunc("/api/summary", handler.SummaryHandler)
 	if staticDir := strings.TrimSpace(os.Getenv("GLANCE_STATIC_DIR")); staticDir != "" {
 		mux.Handle("/", staticHandler(staticDir))
 	}
 
 	addr := net.JoinHostPort(bind, port)
-	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/tides, /api/summary)", addr)
+	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/tides, /api/requests, /api/summary)", addr)
 	if err := http.ListenAndServe(addr, securityHeaders(mux)); err != nil {
 		log.Fatal(err)
 	}
