@@ -1,0 +1,11 @@
+.git
+.github
+.worktrees
+.serena
+node_modules
+dist
+.env*
+*.pem
+*.key
+docs
+graphify-out
