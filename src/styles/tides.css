@@ -28,8 +28,9 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 45%),
-    radial-gradient(circle at 85% 100%, rgba(20, 184, 166, 0.1) 0%, rgba(20, 184, 166, 0) 55%);
+    radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.1) 0%, rgba(56, 189, 248, 0) 45%),
+    linear-gradient(180deg, rgba(6, 25, 43, 0.8) 0%, rgba(6, 25, 43, 0.7) 45%, rgba(6, 25, 43, 0.86) 100%),
+    url('../assets/tides-waves.jpg') center / cover no-repeat;
 }
 
 .tides-content {
