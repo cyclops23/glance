@@ -258,14 +258,23 @@ func isHTTPSRequest(r *http.Request) bool {
 	return strings.EqualFold(proto, "https")
 }
 
+// trustForwardedHeaders is true on Vercel (which overwrites these headers) or when
+// GLANCE_TRUST_PROXY=1 marks a reverse proxy that does the same. Otherwise a client
+// could send a fresh X-Real-IP per request and dodge the PIN rate limiter.
+func trustForwardedHeaders() bool {
+	return isVercelRuntime() || strings.TrimSpace(os.Getenv("GLANCE_TRUST_PROXY")) == "1"
+}
+
 func clientIP(r *http.Request) string {
-	for _, hdr := range []string{"X-Vercel-Forwarded-For", "X-Real-IP", "X-Forwarded-For"} {
-		if val := strings.TrimSpace(r.Header.Get(hdr)); val != "" {
-			if comma := strings.IndexByte(val, ','); comma >= 0 {
-				val = strings.TrimSpace(val[:comma])
-			}
-			if val != "" {
-				return val
+	if trustForwardedHeaders() {
+		for _, hdr := range []string{"X-Vercel-Forwarded-For", "X-Real-IP", "X-Forwarded-For"} {
+			if val := strings.TrimSpace(r.Header.Get(hdr)); val != "" {
+				if comma := strings.IndexByte(val, ','); comma >= 0 {
+					val = strings.TrimSpace(val[:comma])
+				}
+				if val != "" {
+					return val
+				}
 			}
 		}
 	}

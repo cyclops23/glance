@@ -4,10 +4,12 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -362,7 +364,7 @@ func fetchParsedICSCached(rawURL string, loc *time.Location, forceRefresh bool) 
 
 	resp, err := calendarHTTPClient.Do(req)
 	if err != nil {
-		return nil, "", err
+		return nil, "", redactURLError(err)
 	}
 	defer resp.Body.Close()
 
@@ -724,6 +726,15 @@ var (
 	tzLocationCache sync.Map
 	ianaTZPrefixes  = []string{"America/", "Europe/", "Asia/", "Pacific/", "Australia/", "Africa/", "Atlantic/"}
 )
+
+// redactURLError drops the request URL from transport errors, since private feed URLs carry secret tokens.
+func redactURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("request failed: %w", ue.Err)
+	}
+	return err
+}
 
 func loadTimezoneSafe(name string) *time.Location {
 	clean := strings.Trim(strings.TrimSpace(name), `"`)

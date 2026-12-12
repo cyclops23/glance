@@ -7,12 +7,14 @@ import (
 	"html"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -50,7 +52,7 @@ const (
 )
 
 var (
-	articleHTTPClient = &http.Client{Timeout: 8 * time.Second}
+	articleHTTPClient = newPublicOnlyClient(8 * time.Second)
 	geminiHTTPClient  = &http.Client{Timeout: 20 * time.Second}
 
 	summaryCacheMu sync.Mutex
@@ -213,6 +215,39 @@ func summarizeArticle(apiKey, articleURL string) SummaryResponse {
 		log.Printf("summary failed for %s: %v", articleURL, err)
 	}
 	return resp
+}
+
+var cgnatNet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+func isPublicIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsMulticast() || ip.IsUnspecified() || cgnatNet.Contains(ip))
+}
+
+// newPublicOnlyClient returns an HTTP client that refuses to connect to loopback, private and link-local
+// addresses. The check runs on the resolved address of every connection, so redirects and DNS rebinding are covered.
+func newPublicOnlyClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{
+		Timeout: 5 * time.Second,
+		Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil || !isPublicIP(net.ParseIP(host)) {
+				return fmt.Errorf("blocked non-public address %q", address)
+			}
+			return nil
+		},
+	}
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			DialContext:         dialer.DialContext,
+			TLSHandshakeTimeout: 5 * time.Second,
+			ForceAttemptHTTP2:   true,
+		},
+	}
 }
 
 // fetchArticleText returns the page title and its main paragraph text.

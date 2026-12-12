@@ -242,7 +242,7 @@ func fetchNewsFeed(feedURL string) (parsedNewsFeed, error) {
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
 	res, err := newsHTTPClient.Do(req)
 	if err != nil {
-		return parsedNewsFeed{}, err
+		return parsedNewsFeed{}, redactURLError(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {

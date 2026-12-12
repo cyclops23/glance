@@ -3,11 +3,13 @@ package main
 import (
 	"bufio"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
 
 	handler "glance/api"
+	"glance/auth"
 )
 
 // loadDotEnv loads simple KEY=VALUE lines from a local file without overriding existing env vars.
@@ -44,7 +46,17 @@ func main() {
 	loadDotEnv(".env")
 
 	if os.Getenv("GLANCE_DEV_CONFIG_PATH") == "" {
-		_ = os.Setenv("GLANCE_DEV_CONFIG_PATH", "config/dashboard.config.json")
+		if _, err := os.Stat("config/dashboard.config.json"); err == nil {
+			_ = os.Setenv("GLANCE_DEV_CONFIG_PATH", "config/dashboard.config.json")
+		}
+	}
+
+	bind := strings.TrimSpace(os.Getenv("GLANCE_BIND"))
+	if bind == "" {
+		bind = "127.0.0.1"
+	}
+	if err := checkListenSafety(bind, auth.IsRequired()); err != nil {
+		log.Fatal(err)
 	}
 
 	port := os.Getenv("PORT")
@@ -62,10 +74,13 @@ func main() {
 	mux.HandleFunc("/api/news", handler.NewsHandler)
 	mux.HandleFunc("/api/tides", handler.TidesHandler)
 	mux.HandleFunc("/api/summary", handler.SummaryHandler)
+	if staticDir := strings.TrimSpace(os.Getenv("GLANCE_STATIC_DIR")); staticDir != "" {
+		mux.Handle("/", staticHandler(staticDir))
+	}
 
-	addr := "127.0.0.1:" + port
+	addr := net.JoinHostPort(bind, port)
 	log.Printf("Glance Go dev API listening on http://%s (/api/auth, /api/weather, /api/stocks, /api/calendar, /api/photos, /api/world, /api/news, /api/tides, /api/summary)", addr)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	if err := http.ListenAndServe(addr, securityHeaders(mux)); err != nil {
 		log.Fatal(err)
 	}
 }

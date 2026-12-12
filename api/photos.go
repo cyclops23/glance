@@ -253,7 +253,7 @@ func fetchAlbumPhotosCached(albumURL string, forceRefresh bool) ([]PhotoItem, er
 		if ok && len(entry.photos) > 0 {
 			return entry.photos, nil
 		}
-		return nil, err
+		return nil, redactURLError(err)
 	}
 	defer resp.Body.Close()
 
