@@ -103,7 +103,7 @@
 }
 
 .requests-recent-col {
-  width: 32%;
+  width: 38%;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -211,7 +211,7 @@
 }
 
 .requests-tile {
-  width: calc(20% - 12px);
+  width: calc(25% - 12px);
   margin: 0 6px 14px;
   padding: 8px;
   border-radius: 14px;
@@ -373,11 +373,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.requests-row-year {
-  font-weight: 400;
-  color: var(--text-muted);
 }
 
 .requests-row-meta {

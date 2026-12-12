@@ -335,7 +335,7 @@ export function RequestsDashboard(props: RequestsDashboardProps) {
           <div class="requests-header-right">
             {recent && recent.fetchedAt && configured ? (
               <span class="requests-updated">
-                Updated {formatTimeAgo(new Date(recent.fetchedAt).getTime(), nowMs)}
+                Updated {formatTimeAgo(new Date(recent.fetchedAt).getTime(), nowMs, true).toLowerCase()}
               </span>
             ) : null}
           </div>
@@ -483,12 +483,9 @@ export function RequestsDashboard(props: RequestsDashboardProps) {
                         <li key={'req-' + String(item.id)} class="requests-row">
                           <Poster path={item.posterPath} title={item.title} small={true} />
                           <div class="requests-row-main">
-                            <div class="requests-row-title">
-                              {item.title}
-                              {item.year ? <span class="requests-row-year">{' ' + item.year}</span> : null}
-                            </div>
+                            <div class="requests-row-title">{item.title}</div>
                             <div class="requests-row-meta">
-                              {item.requestedBy}
+                              {(item.year ? item.year + ' · ' : '') + item.requestedBy}
                               {createdMs > 0 ? ' · ' + formatTimeAgo(createdMs, nowMs, true) : ''}
                             </div>
                           </div>
