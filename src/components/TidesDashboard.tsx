@@ -327,7 +327,7 @@ export function TidesDashboard(props: TidesDashboardProps) {
                   {outlook.length > 0 ? (
                     <div class="tides-outlook">
                       <div class="tides-day-label">
-                        <span>7 days from today</span>
+                        <span>This week</span>
                         <span class="tides-day-sun">Highest daylight high tide</span>
                       </div>
                       <ul class="tides-outlook-list">
