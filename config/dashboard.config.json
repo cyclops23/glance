@@ -23,7 +23,8 @@
     "world": true,
     "news": true,
     "photos": true,
-    "tides": false
+    "tides": false,
+    "requests": false
   },
   "carousel": {
     "autoRotate": true,
@@ -133,6 +134,9 @@
       "timezone": "Australia/Sydney"
     }
   ],
+  "requests": {
+    "url": "https://jelly.cassidytribe.uk/"
+  },
   "tides": {
     "locations": [
       {

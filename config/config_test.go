@@ -277,3 +277,75 @@ func TestTidesHeightUnitNormalization(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestsSlideDefaultsOff(t *testing.T) {
+	cfg, err := ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}]}`))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Slides.Requests == nil || *cfg.Slides.Requests {
+		t.Fatalf("requests slide should default to off, got %+v", cfg.Slides.Requests)
+	}
+	if cfg.Requests.URL != "" {
+		t.Fatalf("requests url should default to empty, got %q", cfg.Requests.URL)
+	}
+}
+
+func TestRequestsURLNormalization(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"https://jelly.cassidytribe.uk/", "https://jelly.cassidytribe.uk/"},
+		{"http://192.168.1.5:5055", "http://192.168.1.5:5055"},
+		{"  https://jelly.example.com/  ", "https://jelly.example.com/"},
+		{"HTTPS://jelly.example.com/", "HTTPS://jelly.example.com/"},
+		{"javascript:alert(1)", ""},
+		{"ftp://example.com/file", ""},
+		{"data:text/html,hi", ""},
+		{"//jelly.example.com/", ""},
+		{"jelly.example.com", ""},
+		{"https://", ""},
+		{"   ", ""},
+		{"", ""},
+	}
+	for _, c := range cases {
+		raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],"requests":{"url":"` + c.in + `"}}`
+		cfg, err := ParseAndNormalizeConfig([]byte(raw))
+		if err != nil {
+			t.Fatalf("ParseAndNormalizeConfig failed for %q: %v", c.in, err)
+		}
+		if cfg.Requests.URL != c.want {
+			t.Errorf("requests.url %q normalised to %q, want %q", c.in, cfg.Requests.URL, c.want)
+		}
+	}
+}
+
+func TestRequestsSlideAliasesAndEnable(t *testing.T) {
+	raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"slides":{"requests":true},
+		"carousel":{"schedule":[
+			{"slide":"requests","seconds":20},
+			{"slide":"Jellyseerr","seconds":30},
+			{"slide":" request ","seconds":40}]}}`
+	cfg, err := ParseAndNormalizeConfig([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if !*cfg.Slides.Requests {
+		t.Fatalf("expected requests slide enabled")
+	}
+	want := []CarouselScheduleStep{
+		{Slide: "requests", Seconds: 20},
+		{Slide: "requests", Seconds: 30},
+		{Slide: "requests", Seconds: 40},
+	}
+	if len(cfg.Carousel.Schedule) != len(want) {
+		t.Fatalf("expected %d steps, got %+v", len(want), cfg.Carousel.Schedule)
+	}
+	for i := range want {
+		if cfg.Carousel.Schedule[i] != want[i] {
+			t.Errorf("step %d: got %+v, want %+v", i, cfg.Carousel.Schedule[i], want[i])
+		}
+	}
+}

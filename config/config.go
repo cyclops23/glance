@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -51,7 +52,8 @@ type SlidesConfig struct {
 	World    *bool `json:"world"`
 	News     *bool `json:"news"`
 	Photos   *bool `json:"photos"`
-	Tides    *bool `json:"tides"` // opt-in: defaults to false when omitted
+	Tides    *bool `json:"tides"`    // opt-in: defaults to false when omitted
+	Requests *bool `json:"requests"` // opt-in: defaults to false when omitted
 }
 
 type CarouselScheduleStep struct {
@@ -119,6 +121,12 @@ type TidesConfig struct {
 	HeightUnit string `json:"heightUnit"`
 }
 
+// RequestsConfig points the requests slide at the Jellyseerr site shown in an
+// iframe. The URL is public and is echoed to the browser.
+type RequestsConfig struct {
+	URL string `json:"url"`
+}
+
 type StockSymbolConfig struct {
 	Symbol string `json:"symbol"`
 	Label  string `json:"label"`
@@ -146,6 +154,7 @@ type DashboardConfig struct {
 	Cities           []CityConfig    `json:"cities"`
 	Stocks           StocksConfig    `json:"stocks"`
 	Tides            TidesConfig     `json:"tides"`
+	Requests         RequestsConfig  `json:"requests"`
 }
 
 // LoadNormalizedConfig returns the normalized dashboard config and version hash,
@@ -265,6 +274,11 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		v := false
 		cfg.Slides.Tides = &v
 	}
+	if cfg.Slides.Requests == nil {
+		v := false
+		cfg.Slides.Requests = &v
+	}
+	cfg.Requests.URL = normalizeRequestsURL(cfg.Requests.URL)
 	cfg.Tides.HeightUnit = normalizeTideHeightUnit(cfg.Tides.HeightUnit)
 	if len(cfg.Tides.Locations) > MaxTideLocations {
 		cfg.Tides.Locations = cfg.Tides.Locations[:MaxTideLocations]
@@ -281,6 +295,20 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// normalizeRequestsURL trims the URL and keeps it only when it is an absolute http or https URL.
+func normalizeRequestsURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	return trimmed
 }
 
 func normalizeTideHeightUnit(raw string) string {
@@ -345,6 +373,8 @@ func normalizeCarouselSlideName(raw string) string {
 		return "news"
 	case "tide", "tides":
 		return "tides"
+	case "request", "requests", "jellyseerr":
+		return "requests"
 	default:
 		return ""
 	}
