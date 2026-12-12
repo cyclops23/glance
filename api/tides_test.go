@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestMapTideEvents(t *testing.T) {
 	}
 	start := time.Date(2026, 12, 12, 0, 0, 0, 0, loc)
 	end := start.AddDate(0, 0, 2)
-	data := []stormglassExtreme{
+	data := []rawTide{
 		{Time: "2026-12-12T20:00:00+00:00", Height: 1.5, Type: "high"},
 		{Time: "2026-12-12T08:41:28+00:00", Height: -0.2, Type: "low"},
 		{Time: "2026-12-12T07:00:00+00:00", Height: 1.0, Type: "high"},
@@ -446,7 +447,7 @@ func TestTidesPassesDatumAndReturnsStation(t *testing.T) {
 			t.Errorf("%s: expected datum LAT in the response, got %q", label, got.Datum)
 		}
 		st := got.Locations[0].Station
-		if st == nil || st.Name != "portavogie" || st.DistanceKm != 14.2 || st.Source != "sg" {
+		if st == nil || st.Name != "portavogie" || st.DistanceKm == nil || *st.DistanceKm != 14.2 || st.Source != "sg" {
 			t.Errorf("%s: unexpected station %+v", label, st)
 		}
 	}
@@ -544,5 +545,110 @@ func TestTidesStoredDataFromShorterWindowIsNotReused(t *testing.T) {
 	getTides(t)
 	if atomic.LoadInt32(&calls) != 1 {
 		t.Fatalf("data stored for a shorter window must not be reused, calls=%d", calls)
+	}
+}
+
+const admiraltyTestConfig = `{
+	"cities": [{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+	"tides": {"provider": "admiralty", "locations": [
+		{"id":"strangford","name":"Strangford","region":"NIR","lat":54.37,"lon":-5.55,"timezone":"Europe/London","stationId":"0587"}
+	]}
+}`
+
+func admiraltyTestServer(t *testing.T, calls *int32) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(calls, 1)
+		if r.URL.Path != "/Stations/0587/TidalEvents" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		if r.Header.Get("Ocp-Apim-Subscription-Key") != "adm-key" {
+			t.Errorf("missing subscription key header, got %q", r.Header.Get("Ocp-Apim-Subscription-Key"))
+		}
+		if r.URL.Query().Get("duration") != "7" {
+			t.Errorf("expected duration=7, got %q", r.URL.Query().Get("duration"))
+		}
+		day := time.Now().UTC().Format("2006-01-02")
+		_ = json.NewEncoder(w).Encode([]map[string]interface{}{
+			{"EventType": "HighWater", "DateTime": day + "T14:42:00", "Height": 3.62, "IsApproximateTime": false},
+			{"EventType": "LowWater", "DateTime": day + "T20:55:00", "Height": 0.41},
+			{"EventType": "Surprise", "DateTime": day + "T21:00:00", "Height": 9.9},
+		})
+	}))
+	t.Cleanup(srv.Close)
+	orig := admiraltyBaseURL
+	admiraltyBaseURL = srv.URL
+	t.Cleanup(func() { admiraltyBaseURL = orig })
+}
+
+func TestAdmiraltyProviderReturnsChartDatumEvents(t *testing.T) {
+	setupTidesEnvWithConfig(t, "", admiraltyTestConfig)
+	t.Setenv("ADMIRALTY_API_KEY", "adm-key")
+	var calls int32
+	admiraltyTestServer(t, &calls)
+
+	got := getTides(t)
+	if !got.Configured || got.Provider != "admiralty" || got.Datum != "CD" {
+		t.Fatalf("expected a configured admiralty response with chart datum, got %+v", got)
+	}
+	l := got.Locations[0]
+	if l.Error != "" || len(l.Events) != 2 {
+		t.Fatalf("expected the high and low (unknown event types dropped), got %+v", l)
+	}
+	if l.Events[0].Type != "high" || l.Events[0].Clock != "14:42" || l.Events[0].HeightM != 3.62 {
+		t.Fatalf("unexpected first event %+v", l.Events[0])
+	}
+	if l.Events[1].Type != "low" {
+		t.Fatalf("unexpected second event %+v", l.Events[1])
+	}
+	if l.Station == nil || l.Station.Name == "" {
+		t.Fatalf("expected the station to be reported, got %+v", l.Station)
+	}
+
+	simulateRestart()
+	getTides(t)
+	if atomic.LoadInt32(&calls) != 1 {
+		t.Fatalf("stored data must survive a restart without another request, calls=%d", calls)
+	}
+}
+
+func TestAdmiraltyProviderNeedsItsOwnKeyAndStation(t *testing.T) {
+	setupTidesEnvWithConfig(t, "stormglass-key-only", admiraltyTestConfig)
+	got := getTides(t)
+	if got.Configured || len(got.Locations) != 0 {
+		t.Fatalf("a Stormglass key must not configure the admiralty provider, got %+v", got)
+	}
+
+	noStation := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"tides":{"provider":"admiralty","locations":[{"id":"x","name":"X","lat":54.3,"lon":-5.5,"timezone":"Europe/London"}]}}`
+	setupTidesEnvWithConfig(t, "", noStation)
+	t.Setenv("ADMIRALTY_API_KEY", "adm-key")
+	var calls int32
+	admiraltyTestServer(t, &calls)
+	l := getTides(t).Locations[0]
+	if l.Error == "" || atomic.LoadInt32(&calls) != 0 {
+		t.Fatalf("a location without stationId must report an error and make no request, got %+v calls=%d", l, calls)
+	}
+}
+
+func TestAdmiraltyErrorsDoNotLeakTheKey(t *testing.T) {
+	setupTidesEnvWithConfig(t, "", admiraltyTestConfig)
+	t.Setenv("ADMIRALTY_API_KEY", "adm-key")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("invalid key adm-key"))
+	}))
+	defer srv.Close()
+	orig := admiraltyBaseURL
+	admiraltyBaseURL = srv.URL
+	defer func() { admiraltyBaseURL = orig }()
+
+	rec := httptest.NewRecorder()
+	TidesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/tides", nil))
+	if strings.Contains(rec.Body.String(), "adm-key") {
+		t.Fatalf("the key leaked into the response: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "API key rejected") {
+		t.Fatalf("expected a short key error, got %s", rec.Body.String())
 	}
 }
