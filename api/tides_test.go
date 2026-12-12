@@ -149,12 +149,20 @@ func TestTidesHandlerFetchesOncePerDay(t *testing.T) {
 	if !parsed.Configured || len(parsed.Locations) != 1 {
 		t.Fatalf("unexpected response: %+v", parsed)
 	}
+	if parsed.HeightUnit != "auto" {
+		t.Fatalf("expected the default heightUnit auto, got %q", parsed.HeightUnit)
+	}
 	l := parsed.Locations[0]
 	if l.Name != "San Francisco" || len(l.Events) != 3 || l.Error != "" || l.Today == "" {
 		t.Fatalf("unexpected location: %+v", l)
 	}
 	if l.Events[0].Type != "high" || l.Events[1].Type != "low" {
 		t.Fatalf("unexpected event order: %+v", l.Events)
+	}
+	la, _ := time.LoadLocation("America/Los_Angeles")
+	_, wantOffset := time.Now().In(la).Zone()
+	if l.UTCOffsetSeconds != wantOffset {
+		t.Fatalf("expected utcOffsetSeconds %d, got %d", wantOffset, l.UTCOffsetSeconds)
 	}
 }
 

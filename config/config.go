@@ -114,6 +114,8 @@ type CityConfig struct {
 // /api/weather echoes this config to the browser.
 type TidesConfig struct {
 	Locations []CityConfig `json:"locations"`
+	// HeightUnit is "auto" (feet when units is F, else metres), "m", "ft" or "ft-in" (feet and inches).
+	HeightUnit string `json:"heightUnit"`
 }
 
 type StockSymbolConfig struct {
@@ -261,6 +263,7 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		v := false
 		cfg.Slides.Tides = &v
 	}
+	cfg.Tides.HeightUnit = normalizeTideHeightUnit(cfg.Tides.HeightUnit)
 	if len(cfg.Tides.Locations) > MaxTideLocations {
 		cfg.Tides.Locations = cfg.Tides.Locations[:MaxTideLocations]
 	}
@@ -276,6 +279,19 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func normalizeTideHeightUnit(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "m":
+		return "m"
+	case "ft":
+		return "ft"
+	case "ft-in", "ftin", "ft/in":
+		return "ft-in"
+	default:
+		return "auto"
+	}
 }
 
 func normalizeCarouselSchedule(raw []CarouselScheduleStep, fallbackSeconds int) []CarouselScheduleStep {
