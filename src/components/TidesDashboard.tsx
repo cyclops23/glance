@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { TempUnit, TideEvent, TideLocation, TidesResponse, TimeFormat } from '../types';
-import { MONTHS_LONG, formatClockHHMM, formatTimeAgo } from '../utils/time';
+import {
+  MONTHS_LONG,
+  formatClockHHMM,
+  formatHourMinute,
+  formatTimeAgo,
+  getCityClock,
+} from '../utils/time';
+import { formatTideDelta, formatTideHeight } from '../utils/tides';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { TopControls } from './TopControls';
 
 export var TIDES_STORAGE_KEY = 'glance:lastTides:v1';
 var TIDES_POLL_MS = 60 * 60 * 1000;
-var FEET_PER_METER = 3.28084;
 
 interface TidesDashboardProps {
   isActive: boolean;
@@ -34,11 +40,6 @@ function formatHeaderDate(dateKey: string): string {
   var d = parseInt(parts[2], 10);
   if (!(m >= 1 && m <= 12) || !(d >= 1)) return '';
   return MONTHS_LONG[m - 1] + ' ' + String(d);
-}
-
-function formatHeight(heightM: number, units: TempUnit): string {
-  var value = units === 'F' ? heightM * FEET_PER_METER : heightM;
-  return value.toFixed(1) + (units === 'F' ? ' ft' : ' m');
 }
 
 // Splits a location's events into per-day groups, in time order
@@ -146,6 +147,12 @@ export function TidesDashboard(props: TidesDashboardProps) {
   var nowMs = props.nowMs;
   var notConfigured = Boolean(data && !data.configured);
   var dateLabel = locations.length > 0 ? formatHeaderDate(locations[0].today) : '';
+  var clockLabel = '';
+  if (locations.length > 0) {
+    var clock = getCityClock(nowMs, locations[0].utcOffsetSeconds, props.timeFormat);
+    clockLabel = formatHourMinute(clock.hour24, clock.minute, props.timeFormat);
+  }
+  var heightUnit = data ? data.heightUnit : undefined;
   var columnWidth = 'calc(' + String(100 / Math.max(1, locations.length)) + '% - 12px)';
 
   return (
@@ -157,6 +164,7 @@ export function TidesDashboard(props: TidesDashboardProps) {
           <div class="tides-header-left">
             <h1 class="tides-title">Tides</h1>
             {dateLabel ? <span class="tides-date-tag">{dateLabel}</span> : null}
+            {dateLabel && clockLabel ? <span class="tides-clock">{clockLabel}</span> : null}
           </div>
           <div class="tides-header-center">
             <TopControls
@@ -235,8 +243,13 @@ export function TidesDashboard(props: TidesDashboardProps) {
                                 </span>
                                 <span class="tides-row-time">
                                   {formatClockHHMM(ev.clock, props.timeFormat)}
+                                  <span class="tides-row-delta">
+                                    ({formatTideDelta(ev.timeMs, nowMs)})
+                                  </span>
                                 </span>
-                                <span class="tides-row-height">{formatHeight(ev.heightM, props.units)}</span>
+                                <span class="tides-row-height">
+                                  {formatTideHeight(ev.heightM, heightUnit, props.units)}
+                                </span>
                               </li>
                             );
                           })}

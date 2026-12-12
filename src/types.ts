@@ -408,6 +408,7 @@ export interface TideLocation {
   name: string;
   region: string;
   today: string; // YYYY-MM-DD in the location's timezone
+  utcOffsetSeconds?: number; // current UTC offset of the location, for its clock
   events: TideEvent[];
   error?: string;
 }
@@ -415,5 +416,6 @@ export interface TideLocation {
 export interface TidesResponse {
   fetchedAt: string;
   configured: boolean; // STORMGLASS_API_KEY set and at least one location configured
+  heightUnit?: 'auto' | 'm' | 'ft' | 'ft-in'; // from tides.heightUnit
   locations: TideLocation[];
 }
