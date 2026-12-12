@@ -14,7 +14,12 @@ import {
   formatTimeAgo,
   getCityClock,
 } from '../utils/time';
-import { formatTideDelta, formatTideHeight, formatTideSource } from '../utils/tides';
+import {
+  bestDaylightHighs,
+  formatTideDelta,
+  formatTideHeight,
+  formatTideSource,
+} from '../utils/tides';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { TopControls } from './TopControls';
 
@@ -253,7 +258,8 @@ export function TidesDashboard(props: TidesDashboardProps) {
                   break;
                 }
               }
-              var groups = groupByDate(loc.events);
+              var groups = groupByDate(loc.events).slice(0, 2);
+              var outlook = bestDaylightHighs(loc.events, loc.sun, loc.today);
               var sourceLabel = formatTideSource(
                 loc.station ? loc.station.name : undefined,
                 loc.station ? loc.station.distanceKm : undefined,
@@ -318,6 +324,36 @@ export function TidesDashboard(props: TidesDashboardProps) {
                       </div>
                     );
                   })}
+                  {outlook.length > 0 ? (
+                    <div class="tides-outlook">
+                      <div class="tides-day-label">
+                        <span>Next 7 days</span>
+                        <span class="tides-day-sun">Highest daylight high tide</span>
+                      </div>
+                      <ul class="tides-outlook-list">
+                        {outlook.map(function (row) {
+                          return (
+                            <li key={row.date} class="tides-outlook-row">
+                              <span class="tides-outlook-day">{row.weekday}</span>
+                              {row.event ? (
+                                <span class="tides-outlook-time">
+                                  <DayNightIcon day={true} />
+                                  {formatClockHHMM(row.event.clock, props.timeFormat)}
+                                </span>
+                              ) : (
+                                <span class="tides-outlook-none">no daylight high</span>
+                              )}
+                              {row.event ? (
+                                <span class="tides-outlook-height">
+                                  {formatTideHeight(row.event.heightM, heightUnit, props.units)}
+                                </span>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
                   {sourceLabel ? <div class="tides-card-foot">{sourceLabel}</div> : null}
                 </section>
               );
