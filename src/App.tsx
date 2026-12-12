@@ -1525,6 +1525,9 @@ function DashboardShell(props: DashboardShellProps) {
                 ? data.config.calendar.holidayCountdownDays
                 : undefined
             }
+            showLunar={
+              !(data && data.config && data.config.calendar && data.config.calendar.showLunar === false)
+            }
             idleResetSeconds={idleResetSec}
             activityTick={activityTick}
             isRefreshing={isRefreshing}

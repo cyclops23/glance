@@ -78,8 +78,9 @@ type PhotosConfig struct {
 }
 
 type CalendarConfig struct {
-	TripCountdownDays    int `json:"tripCountdownDays"`
-	HolidayCountdownDays int `json:"holidayCountdownDays"`
+	TripCountdownDays    int   `json:"tripCountdownDays"`
+	HolidayCountdownDays int   `json:"holidayCountdownDays"`
+	ShowLunar            *bool `json:"showLunar"` // Chinese lunar dates and solar terms; default true when omitted
 }
 
 type FXPairConfig struct {
@@ -246,6 +247,7 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		v := true
 		return &v
 	}
+	cfg.Calendar.ShowLunar = defaultTrue(cfg.Calendar.ShowLunar)
 	cfg.Slides.Weather = defaultTrue(cfg.Slides.Weather)
 	cfg.Slides.Stocks = defaultTrue(cfg.Slides.Stocks)
 	cfg.Slides.Calendar = defaultTrue(cfg.Slides.Calendar)

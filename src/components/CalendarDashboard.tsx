@@ -36,6 +36,7 @@ interface MonthPanelProps {
   className: string;
   isCenter: boolean;
   selectedDateKey: string;
+  showLunar: boolean;
   onSelect: (year: number, month: number, dateKey: string) => void;
 }
 
@@ -49,6 +50,7 @@ class MonthPanel extends Component<MonthPanelProps> {
       next.model !== cur.model ||
       next.className !== cur.className ||
       next.selectedDateKey !== cur.selectedDateKey ||
+      next.showLunar !== cur.showLunar ||
       next.isCenter !== cur.isCenter
     );
   }
@@ -66,7 +68,7 @@ class MonthPanel extends Component<MonthPanelProps> {
                     var cellEvents = model.eventsByDate[cell.dateKey] || [];
                     var holidayInfo = model.holidaysByDate[cell.dateKey];
                     var isDayOff = Boolean(holidayInfo && holidayInfo.isDayOff);
-                    var lunar = getChineseLunarDate(cell.year, cell.month, cell.day);
+                    var lunar = props.showLunar ? getChineseLunarDate(cell.year, cell.month, cell.day) : null;
                     var visibleChips = cellEvents.slice(0, 2);
                     var extraCount = cellEvents.length - visibleChips.length;
 
@@ -185,6 +187,7 @@ interface CalendarDashboardProps {
   timeFormat: TimeFormat;
   tripCountdownDays?: number;
   holidayCountdownDays?: number;
+  showLunar?: boolean;
   idleResetSeconds?: number;
   activityTick?: number;
   isRefreshing: boolean;
@@ -820,7 +823,8 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
   var selDateObj = new Date(selParts.year, selParts.month - 1, selParts.day);
   var selWeekday = WEEKDAYS_FULL[selDateObj.getDay()];
   var selRelative = formatRelativeDayLabel(selectedDateKey, today.dateKey);
-  var selLunar = getChineseLunarDate(selParts.year, selParts.month, selParts.day);
+  var showLunar = props.showLunar !== false;
+  var selLunar = showLunar ? getChineseLunarDate(selParts.year, selParts.month, selParts.day) : null;
   var selEvents = eventsByDate[selectedDateKey] || [];
 
   var selAllDay: CalendarEvent[] = [];
@@ -1214,6 +1218,7 @@ export function CalendarDashboard(props: CalendarDashboardProps) {
                       className={panelClass}
                       isCenter={isCenter}
                       selectedDateKey={isCenter ? selectedDateKey : ''}
+                      showLunar={showLunar}
                       onSelect={selectDayStable}
                     />
                   );

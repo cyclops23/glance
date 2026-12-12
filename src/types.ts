@@ -60,6 +60,7 @@ interface PhotosConfig {
 interface CalendarConfig {
   tripCountdownDays?: number;
   holidayCountdownDays?: number;
+  showLunar?: boolean;
 }
 
 export interface FXPairConfig {

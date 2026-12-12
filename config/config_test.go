@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestParseAndNormalizeCarouselSchedule(t *testing.T) {
 	// Embedded default config should carry the configured photo/dashboard schedule
@@ -227,5 +230,25 @@ func TestTidesConfigDefaults(t *testing.T) {
 	}
 	if len(cfg.Carousel.Schedule) != 1 || cfg.Carousel.Schedule[0] != (CarouselScheduleStep{Slide: "tides", Seconds: 20}) {
 		t.Fatalf("expected tide alias to normalize to tides, got %+v", cfg.Carousel.Schedule)
+	}
+}
+
+func TestCalendarShowLunarDefaultsToTrue(t *testing.T) {
+	base := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}]%s}`
+
+	cfg, err := ParseAndNormalizeConfig([]byte(fmt.Sprintf(base, "")))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Calendar.ShowLunar == nil || !*cfg.Calendar.ShowLunar {
+		t.Fatalf("showLunar should default to true, got %+v", cfg.Calendar.ShowLunar)
+	}
+
+	cfg, err = ParseAndNormalizeConfig([]byte(fmt.Sprintf(base, `,"calendar":{"showLunar":false}`)))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Calendar.ShowLunar == nil || *cfg.Calendar.ShowLunar {
+		t.Fatalf("explicit showLunar=false must be kept, got %+v", cfg.Calendar.ShowLunar)
 	}
 }
