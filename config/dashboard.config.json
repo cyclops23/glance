@@ -23,7 +23,7 @@
     "world": true,
     "news": true,
     "photos": true,
-    "tides": true
+    "tides": false
   },
   "carousel": {
     "autoRotate": true,

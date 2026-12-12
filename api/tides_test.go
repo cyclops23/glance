@@ -169,3 +169,23 @@ func TestTidesHandlerRequiresAuth(t *testing.T) {
 		t.Fatalf("expected 401, got %d", rec.Code)
 	}
 }
+
+func TestTidesCacheableAtEdge(t *testing.T) {
+	ok := TideLocation{Events: []TideEvent{{Type: "high"}}}
+	failed := TideLocation{Events: []TideEvent{}, Error: "daily quota exceeded"}
+	cases := []struct {
+		name string
+		resp TidesResponse
+		want bool
+	}{
+		{"all locations ok", TidesResponse{Configured: true, Locations: []TideLocation{ok, ok}}, true},
+		{"one location failed", TidesResponse{Configured: true, Locations: []TideLocation{ok, failed}}, false},
+		{"location without events", TidesResponse{Configured: true, Locations: []TideLocation{{Events: []TideEvent{}}}}, false},
+		{"not configured", TidesResponse{Locations: []TideLocation{}}, false},
+	}
+	for _, c := range cases {
+		if got := tidesCacheableAtEdge(c.resp); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

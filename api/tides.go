@@ -106,7 +106,7 @@ func TidesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if isDevDisk || auth.IsRequired() {
+	if isDevDisk || auth.IsRequired() || !tidesCacheableAtEdge(resp) {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		w.Header().Set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=600")
@@ -116,6 +116,20 @@ func TidesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// tidesCacheableAtEdge is false when the response holds an error or no data, so
+// a transient upstream failure is not pinned at the CDN past the server's retry backoff.
+func tidesCacheableAtEdge(resp TidesResponse) bool {
+	if !resp.Configured {
+		return false
+	}
+	for _, loc := range resp.Locations {
+		if loc.Error != "" || len(loc.Events) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func fetchTideLocation(apiKey string, loc config.CityConfig) TideLocation {
