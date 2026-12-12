@@ -118,6 +118,8 @@ Set these in `.env.local` (for local hosting) or **Project Settings → Environm
 | `PHOTOS_ALBUM_URLS` | Optional | One or more Google Photos link-shared album URLs (comma/newline-separated or JSON array). Alias: `PHOTOS_ALBUM_URL`. |
 | `NEWS_FEEDS` | Optional | JSON array of up to 4 RSS/Atom feeds (one column each), e.g. `[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"}]`. |
 | `STORMGLASS_API_KEY` | Optional | Key from [Stormglass](https://dashboard.stormglass.io/register) for the Tides slide (today's and tomorrow's high/low tide times). Env var only: never put it in `dashboard.config.json`, which is sent to the browser. To turn the slide on, set `slides.tides` to `true`, list coastal points in `tides.locations`, add `{ "slide": "tides", "seconds": 15 }` to `carousel.schedule` if you use a custom schedule, and set `tides.heightUnit` to `m`, `ft` or `ft-in` (feet and inches) to choose how heights are shown (default `auto`: feet when units is F, metres otherwise); each location costs one request per day, and the server never makes more than 5 Stormglass requests per UTC day (the count is kept in `glance-tides-budget.json`, and the latest tide data in `glance-tides-cache.json`, both in the temp directory; mount `/tmp` as a volume in Docker so rebuilds reuse them, and the slide keeps showing the stored tides if the limit is reached). |
+| `JELLYSEERR_URL` | Optional | Base URL of your [Jellyseerr](https://github.com/seerr-team/seerr) (or Overseerr) server for the Requests slide, e.g. `https://jelly.example.com` or `http://192.168.1.20:5055`. Must be a plain `http`/`https` URL without credentials or a query string. |
+| `JELLYSEERR_API_KEY` | Optional | Jellyseerr API key (**Settings → General → API Key**). Used only by the Glance server, sent only in the `X-Api-Key` header, never logged and never returned to the browser. See [Requests slide](#requests-slide-jellyseerr). |
 | `GEMINI_API_KEY` | Optional | Free key from [Google AI Studio](https://aistudio.google.com/apikey) to enable 2–3 sentence AI TL;DR summaries in the Headlines popover. |
 | `GEMINI_MODEL` | Optional | Override the Gemini model used by `/api/summary` (default: `gemini-flash-lite-latest`). |
 
@@ -132,6 +134,28 @@ NEWS_FEEDS=[{"name":"Hacker News","url":"https://news.ycombinator.com/rss"},{"na
 - **Chinese-language feeds:** 中新网 要闻 (`chinanews.com.cn/rss/importnews.xml`) or 滚动 (`…/scroll-news.xml`), 纽约时报中文网 (`cn.nytimes.com/rss/`), DW 中文 (`rss.dw.com/rdf/rss-chi-all`), RFI 中文 (`rfi.fr/cn/rss`), 人民网 时政 (`people.com.cn/rss/politics.xml`).
 
 </details>
+
+#### Requests slide (Jellyseerr)
+
+The opt-in Requests slide lets anyone at the wall search for a movie or TV show, press **Request** to send it to Jellyseerr (TV shows request all seasons), and see the 12 most recent requests with who asked, their status and how long ago. To turn it on:
+
+1. Set `JELLYSEERR_URL` and `JELLYSEERR_API_KEY` in the server environment. Never put either value in `dashboard.config.json`: that file is sent to the browser by `/api/weather`.
+2. Set `"slides": { "requests": true }` (default `false`; the API also reports the slide as not configured while this is off).
+3. If you use a custom `carousel.schedule`, add `{ "slide": "requests", "seconds": 20 }` (aliases `request` and `jellyseerr`).
+
+For Docker or Compose, keep the values in an env file that is not committed:
+
+```yaml
+# docker-compose.yml
+services:
+  glance:
+    build: .
+    env_file: .env   # JELLYSEERR_URL=https://jelly.example.com and JELLYSEERR_API_KEY=...
+```
+
+While the search box has focus or text, auto-rotate is held on the slide; an untouched search clears itself after `idleResetSeconds` and rotation resumes after the usual `carousel.manualPauseSeconds`.
+
+**Security notes:** the Jellyseerr key stays on the server, and the browser can never choose an upstream URL. All `/api/requests` routes need the PIN session; creating a request needs a JSON body (4 KB max) with only `mediaType` (`movie` or `tv`) and a positive integer `mediaId`, nothing else is forwarded, and the server allows at most 10 new requests and 60 uncached searches per minute (per server instance). Error messages are short and never contain the URL, the key or the upstream reply. Posters are proxied: the browser loads `/api/requests?action=poster&path=...`, which only accepts TMDB poster paths like `/abc123XYZ0.jpg`, so the viewer's IP is never sent to `image.tmdb.org`; the server fetches posters with a client that refuses private and loopback addresses. `/api/requests` is excluded from the service worker cache.
 
 ---
 
@@ -194,6 +218,7 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 - **Calendar Dashboard (Slide 3):** Swipeable Monday–Sunday month grid with Chinese lunar dates (1900–2100), built-in US Holidays, month/year nav, next-trip countdown pill, scrollable day agenda with `"NOW"` badges, and private `.ics` sync.
 - **World Dashboard (Slide 4):** Equirectangular day/night map centered on Home with tappable **Sun** (subsolar coords, declination, Home sunrise–sunset), **Moon** (phase, illumination, sublunar coords, lunar day, tide regime), **Aurora ovals** (NOAA SWPC Kp-scaled width & color depth), **ISS** live orbit & footprint, **USGS M4.5+ earthquakes**, **active tropical cyclones** (NHC + GDACS), and city-derived **FX currency cards** (or custom `world.fxPairs`).
 - **Headlines Dashboard (Slide 5):** Up to 4 RSS/Atom feeds in equal columns; tap any item for a summary, QR code to open on your phone, and optional Gemini AI TL;DR.
+- **Requests (opt-in):** Search Jellyseerr for movies and TV shows, request them from the wall, and see recent requests with status; posters are proxied through the Glance server.
 - **Photos Frame (Slide 6):** Full-bleed aspect-ratio-aware smart collages from Google Photos shared albums with EXIF date/location overlay, seasonal US & Chinese holiday ornaments, and tap/swipe navigation.
 - **Night Ambient Mode:** During `nightMode` hours (11 PM–7 AM default), shows a dimmed analog clock with ticking second hand, date, Home weather, and sunrise countdown with subtle anti-burn-in pixel drift; pauses background timers and canvas animation until tapped.
 - **24/7 iPad mini 2 (iOS 12) Stability:** Preact + Vite classic ES5 Safari 12 bundle (~127 KB gzipped + ~21 KB polyfills, no `<script type="module">` traps), offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
@@ -215,7 +240,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 
 - **Frontend (`src/`):** Preact + TypeScript + Safari 12-safe CSS + 2D `<canvas>` weather backdrop and vector SVG charts/maps.
 - **Shared Config (`config/`):** Embeds `config/dashboard.config.json` via `//go:embed` for Vercel while supporting live-from-disk overrides in local dev.
-- **Go API (`api/` & `auth/`):** Stdlib-only handlers for `/api/auth`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/tides`, and `/api/summary`.
+- **Go API (`api/` & `auth/`):** Stdlib-only handlers for `/api/auth`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/tides`, `/api/requests`, and `/api/summary`. On Vercel `api/requests.go` only serves `/api/requests`, so the Requests slide uses `?action=search|poster|recent` (the devserver also accepts `/api/requests/search` etc.).
 - **Local Dev Server (`cmd/devserver/main.go`):** Mounts all `/api/*` handlers on `127.0.0.1:8080`, loads `.env.local`/`.env`, and reads `config/dashboard.config.json` live from disk.
 
 ## Tests, Build & Screenshots
