@@ -14,6 +14,7 @@ var DATUM_LABELS: { [datum: string]: string } = {
   MHW: 'mean high water',
   MHHW: 'mean higher high water',
   HAT: 'highest astronomical tide',
+  CD: 'chart datum',
 };
 
 // "Portavogie · 14 km away · heights from lowest astronomical tide"
@@ -82,6 +83,7 @@ export interface DaylightHigh {
   date: string;
   weekday: string;
   event: TideEvent | null;
+  hasData: boolean; // the provider returned at least one tide for this date
 }
 
 function weekdayShort(date: string): string {
@@ -110,12 +112,14 @@ export function bestDaylightHighs(
   }
   return dates.slice(0, 7).map(function (date) {
     var best: TideEvent | null = null;
+    var hasData = false;
     for (var j = 0; j < events.length; j++) {
       var ev = events[j];
+      if (ev.date === date) hasData = true;
       if (ev.date === date && ev.type === 'high' && ev.day === true) {
         if (!best || ev.heightM > best.heightM) best = ev;
       }
     }
-    return { date: date, weekday: weekdayShort(date), event: best };
+    return { date: date, weekday: weekdayShort(date), event: best, hasData: hasData };
   });
 }

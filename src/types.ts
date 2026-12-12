@@ -413,7 +413,7 @@ export interface TideSunDay {
 
 export interface TideStation {
   name: string;
-  distanceKm: number;
+  distanceKm?: number; // unknown for stations chosen by id
   source?: string;
 }
 
@@ -433,7 +433,8 @@ export interface TidesResponse {
   fetchedAt: string;
   configured: boolean; // STORMGLASS_API_KEY set and at least one location configured
   heightUnit?: 'auto' | 'm' | 'ft' | 'ft-in'; // from tides.heightUnit
-  datum?: string; // reference level of the heights, from tides.datum
+  datum?: string; // reference level of the heights, from tides.datum ("CD" for admiralty)
+  provider?: 'stormglass' | 'admiralty';
   locations: TideLocation[];
 }
 

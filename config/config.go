@@ -103,12 +103,14 @@ type WorldConfig struct {
 }
 
 type CityConfig struct {
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	Region   string  `json:"region"`
-	Lat      float64 `json:"lat"`
-	Lon      float64 `json:"lon"`
-	Timezone string  `json:"timezone"`
+	ID string `json:"id"`
+	// StationID is the Admiralty tide station to use for a tides location (provider "admiralty").
+	StationID string  `json:"stationId,omitempty"`
+	Name      string  `json:"name"`
+	Region    string  `json:"region"`
+	Lat       float64 `json:"lat"`
+	Lon       float64 `json:"lon"`
+	Timezone  string  `json:"timezone"`
 }
 
 // TidesConfig lists the coastal points shown on the tides slide. The Stormglass
@@ -116,6 +118,8 @@ type CityConfig struct {
 // /api/weather echoes this config to the browser.
 type TidesConfig struct {
 	Locations []CityConfig `json:"locations"`
+	// Provider is the tide data source: "stormglass" (default) or "admiralty" (UK Admiralty Tidal API).
+	Provider string `json:"provider"`
 	// Datum is the reference level for tide heights: MSL (default), LAT, MLLW, MLW, MHW, MHHW or HAT.
 	Datum string `json:"datum"`
 	// HeightUnit is "auto" (feet when units is F, else metres), "m", "ft" or "ft-in" (feet and inches).
@@ -274,6 +278,10 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 	}
 	cfg.Tides.HeightUnit = normalizeTideHeightUnit(cfg.Tides.HeightUnit)
 	cfg.Tides.Datum = normalizeTideDatum(cfg.Tides.Datum)
+	cfg.Tides.Provider = normalizeTideProvider(cfg.Tides.Provider)
+	for i := range cfg.Tides.Locations {
+		cfg.Tides.Locations[i].StationID = strings.TrimSpace(cfg.Tides.Locations[i].StationID)
+	}
 	if len(cfg.Tides.Locations) > MaxTideLocations {
 		cfg.Tides.Locations = cfg.Tides.Locations[:MaxTideLocations]
 	}
@@ -289,6 +297,13 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func normalizeTideProvider(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), "admiralty") {
+		return "admiralty"
+	}
+	return "stormglass"
 }
 
 func normalizeTideDatum(raw string) string {
