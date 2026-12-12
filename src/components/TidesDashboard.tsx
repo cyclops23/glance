@@ -327,13 +327,20 @@ export function TidesDashboard(props: TidesDashboardProps) {
                   {outlook.length > 0 ? (
                     <div class="tides-outlook">
                       <div class="tides-day-label">
-                        <span>Next 7 days</span>
+                        <span>7 days from today</span>
                         <span class="tides-day-sun">Highest daylight high tide</span>
                       </div>
                       <ul class="tides-outlook-list">
                         {outlook.map(function (row) {
                           return (
-                            <li key={row.date} class="tides-outlook-row">
+                            <li
+                              key={row.date}
+                              class={
+                                row.event && row.event.timeMs <= nowMs
+                                  ? 'tides-outlook-row tides-outlook-past'
+                                  : 'tides-outlook-row'
+                              }
+                            >
                               <span class="tides-outlook-day">{row.weekday}</span>
                               {row.event ? (
                                 <span class="tides-outlook-time">
