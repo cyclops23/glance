@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { TempUnit, TideEvent, TideLocation, TidesResponse, TimeFormat } from '../types';
+import type {
+  TempUnit,
+  TideEvent,
+  TideLocation,
+  TideSunDay,
+  TidesResponse,
+  TimeFormat,
+} from '../types';
 import {
   MONTHS_LONG,
   formatClockHHMM,
@@ -7,7 +14,7 @@ import {
   formatTimeAgo,
   getCityClock,
 } from '../utils/time';
-import { formatTideDelta, formatTideHeight } from '../utils/tides';
+import { formatTideDelta, formatTideHeight, formatTideSource } from '../utils/tides';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { TopControls } from './TopControls';
 
@@ -54,6 +61,46 @@ function groupByDate(events: TideEvent[]): { date: string; events: TideEvent[] }
     }
   }
   return groups;
+}
+
+function DayNightIcon(props: { day: boolean }) {
+  return props.day ? (
+    <svg
+      class="tides-row-icon tides-row-icon-day"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      role="img"
+      aria-label="Daytime"
+    >
+      <circle cx="12" cy="12" r="4" fill="currentColor" />
+      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+    </svg>
+  ) : (
+    <svg
+      class="tides-row-icon tides-row-icon-night"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      role="img"
+      aria-label="Night"
+    >
+      <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z" />
+    </svg>
+  );
+}
+
+function findSunDay(sun: TideSunDay[] | undefined, date: string): TideSunDay | null {
+  if (!sun) return null;
+  for (var i = 0; i < sun.length; i++) {
+    if (sun[i].date === date && sun[i].sunrise && sun[i].sunset) return sun[i];
+  }
+  return null;
 }
 
 export function TidesDashboard(props: TidesDashboardProps) {
@@ -153,6 +200,7 @@ export function TidesDashboard(props: TidesDashboardProps) {
     clockLabel = formatHourMinute(clock.hour24, clock.minute, props.timeFormat);
   }
   var heightUnit = data ? data.heightUnit : undefined;
+  var datum = data ? data.datum : undefined;
   var columnWidth = 'calc(' + String(100 / Math.max(1, locations.length)) + '% - 12px)';
 
   return (
@@ -206,6 +254,11 @@ export function TidesDashboard(props: TidesDashboardProps) {
                 }
               }
               var groups = groupByDate(loc.events);
+              var sourceLabel = formatTideSource(
+                loc.station ? loc.station.name : undefined,
+                loc.station ? loc.station.distanceKm : undefined,
+                datum
+              );
               return (
                 <section
                   key={'tide-' + loc.id}
@@ -223,10 +276,17 @@ export function TidesDashboard(props: TidesDashboardProps) {
                     </div>
                   ) : null}
                   {groups.map(function (group) {
+                    var sunDay = findSunDay(loc.sun, group.date);
                     return (
                       <div key={group.date} class="tides-day">
                         <div class="tides-day-label">
-                          {group.date === loc.today ? 'Today' : 'Tomorrow'}
+                          <span>{group.date === loc.today ? 'Today' : 'Tomorrow'}</span>
+                          {sunDay ? (
+                            <span class="tides-day-sun">
+                              Sunrise {formatClockHHMM(sunDay.sunrise, props.timeFormat)} · Sunset{' '}
+                              {formatClockHHMM(sunDay.sunset, props.timeFormat)}
+                            </span>
+                          ) : null}
                         </div>
                         <ul class="tides-list">
                           {group.events.map(function (ev) {
@@ -242,6 +302,7 @@ export function TidesDashboard(props: TidesDashboardProps) {
                                   {ev.type === 'high' ? 'High' : 'Low'}
                                 </span>
                                 <span class="tides-row-time">
+                                  <DayNightIcon day={ev.day === true} />
                                   {formatClockHHMM(ev.clock, props.timeFormat)}
                                   <span class="tides-row-delta">
                                     ({formatTideDelta(ev.timeMs, nowMs)})
@@ -257,6 +318,7 @@ export function TidesDashboard(props: TidesDashboardProps) {
                       </div>
                     );
                   })}
+                  {sourceLabel ? <div class="tides-card-foot">{sourceLabel}</div> : null}
                 </section>
               );
             })}
