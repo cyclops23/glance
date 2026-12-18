@@ -24,7 +24,7 @@ function safari12ClassicHtml(): Plugin {
 export default defineConfig({
   plugins: [
     legacy({
-      targets: ['ios_saf >= 12', 'safari >= 12'],
+      targets: ['ios_saf >= 9', 'safari >= 9'],
     }),
     safari12ClassicHtml(),
   ],
