@@ -251,11 +251,12 @@ function writeCachedWeather(data: WeatherResponse): void {
   writeStorageJSON(WEATHER_STORAGE_KEY, data);
 }
 
+/** Defaults animation off on browsers without native fetch (iOS < 10.1), which are too slow for the canvas. */
 function readStoredAnimEnabled(): boolean {
   var saved = readStorage(ANIM_STORAGE_KEY);
   if (saved === '0') return false;
   if (saved === '1') return true;
-  return true;
+  return !(window.fetch && (window.fetch as { polyfill?: boolean }).polyfill);
 }
 
 function writeStoredAnimEnabled(enabled: boolean): void {
