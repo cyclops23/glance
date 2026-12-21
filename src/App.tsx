@@ -38,12 +38,17 @@ import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
 import { RotateCountdown } from './components/RotateCountdown';
 import { AmbientScreen } from './components/AmbientScreen';
+import type { SlideChoice } from './components/SlidePicker';
 
 var WEATHER_STORAGE_KEY = 'glance:lastDashboard:v1';
 var ANIM_STORAGE_KEY = 'glance:animEnabled:v1';
 var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
+var HIDDEN_SLIDES_STORAGE_KEY = 'glance:hiddenSlides:v1';
+var SLIDE_LABELS = ['Weather', 'Stocks', 'Calendar', 'World', 'News', 'Photos'];
+// Slides whose header shows the controls (and so the slide picker); one must stay visible
+var SLIDES_WITH_CONTROLS = [0, 1, 4];
 // Slide order (top to bottom): weather, stocks, calendar, world, news, photos
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
@@ -261,6 +266,22 @@ function readStoredAnimEnabled(): boolean {
 
 function writeStoredAnimEnabled(enabled: boolean): void {
   writeStorage(ANIM_STORAGE_KEY, enabled ? '1' : '0');
+}
+
+function readStoredHiddenSlides(): number[] {
+  var saved = readStorage(HIDDEN_SLIDES_STORAGE_KEY);
+  var out: number[] = [];
+  if (!saved) return out;
+  var parts = saved.split(',');
+  for (var i = 0; i < parts.length; i++) {
+    var n = parseInt(parts[i], 10);
+    if (!isNaN(n) && n >= 0 && n < TOTAL_SLIDES && out.indexOf(n) < 0) out.push(n);
+  }
+  return out;
+}
+
+function writeStoredHiddenSlides(hidden: number[]): void {
+  writeStorage(HIDDEN_SLIDES_STORAGE_KEY, hidden.join(','));
 }
 
 function readStoredStockMetric(): StockCardMetric {
@@ -505,6 +526,12 @@ function DashboardShell(props: DashboardShellProps) {
   });
   var animEnabled = _animState[0];
   var setAnimEnabled = _animState[1];
+
+  var _hiddenSlidesState = useState<number[]>(function () {
+    return readStoredHiddenSlides();
+  });
+  var hiddenSlides = _hiddenSlidesState[0];
+  var setHiddenSlides = _hiddenSlidesState[1];
 
   var _stockMetricState = useState<StockCardMetric>(function () {
     return readStoredStockMetric();
@@ -936,9 +963,36 @@ function DashboardShell(props: DashboardShellProps) {
       ? data.config.photos.slideIntervalSeconds
       : 15;
 
-  var enabledSlides = resolveEnabledSlides(
+  var serverSlides = resolveEnabledSlides(
     data && data.config ? data.config.slides : undefined
   );
+  var enabledSlides: { [idx: number]: boolean } = {};
+  var anyVisible = false;
+  for (var vs = 0; vs < TOTAL_SLIDES; vs++) {
+    enabledSlides[vs] = serverSlides[vs] && hiddenSlides.indexOf(vs) < 0;
+    if (enabledSlides[vs]) anyVisible = true;
+  }
+  if (!anyVisible) {
+    enabledSlides = serverSlides;
+  }
+  var slideChoices: SlideChoice[] = [];
+  for (var sc = 0; sc < TOTAL_SLIDES; sc++) {
+    if (!serverSlides[sc]) continue;
+    var remaining: number[] = [];
+    for (var rm = 0; rm < TOTAL_SLIDES; rm++) {
+      if (rm !== sc && enabledSlides[rm]) remaining.push(rm);
+    }
+    var keepsControls = false;
+    for (var kc = 0; kc < remaining.length; kc++) {
+      if (SLIDES_WITH_CONTROLS.indexOf(remaining[kc]) >= 0) keepsControls = true;
+    }
+    slideChoices.push({
+      id: sc,
+      label: SLIDE_LABELS[sc],
+      checked: Boolean(enabledSlides[sc]),
+      locked: Boolean(enabledSlides[sc]) && !keepsControls,
+    });
+  }
   var enabledSlideList: number[] = [];
   for (var es = 0; es < TOTAL_SLIDES; es++) {
     if (enabledSlides[es]) {
@@ -1240,6 +1294,17 @@ function DashboardShell(props: DashboardShellProps) {
     writeStoredAnimEnabled(next);
   }
 
+  function handleToggleSlide(id: number) {
+    var next: number[] = [];
+    var wasHidden = hiddenSlides.indexOf(id) >= 0;
+    for (var i = 0; i < hiddenSlides.length; i++) {
+      if (hiddenSlides[i] !== id) next.push(hiddenSlides[i]);
+    }
+    if (!wasHidden) next.push(id);
+    setHiddenSlides(next);
+    writeStoredHiddenSlides(next);
+  }
+
   function handleSelectStockMetric(metric: StockCardMetric) {
     setStockMetric(metric);
     writeStoredStockMetric(metric);
@@ -1421,6 +1486,8 @@ function DashboardShell(props: DashboardShellProps) {
                       units={units}
                       isRefreshing={isRefreshing}
                       onToggleAnim={handleToggleAnim}
+                      slideChoices={slideChoices}
+                      onToggleSlide={handleToggleSlide}
                       onToggleUnits={handleToggleUnits}
                       onRefresh={handleRefresh}
                     />
@@ -1512,6 +1579,8 @@ function DashboardShell(props: DashboardShellProps) {
                 showUnits={false}
                 stockMetric={stockMetric}
                 onSelectStockMetric={handleSelectStockMetric}
+                slideChoices={slideChoices}
+                onToggleSlide={handleToggleSlide}
                 onRefresh={handleRefresh}
               />
             }
@@ -1574,6 +1643,8 @@ function DashboardShell(props: DashboardShellProps) {
             nowMs={nowMs}
             isRefreshing={isRefreshing}
             onRefresh={handleRefresh}
+            slideChoices={slideChoices}
+            onToggleSlide={handleToggleSlide}
             onUnauthorized={props.onUnauthorized}
           />
         </section>

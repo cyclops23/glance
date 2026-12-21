@@ -1,4 +1,5 @@
 import type { StockCardMetric, TempUnit } from '../types';
+import { SlidePicker, type SlideChoice } from './SlidePicker';
 
 interface TopControlsProps {
   animEnabled?: boolean;
@@ -10,6 +11,8 @@ interface TopControlsProps {
   onSelectStockMetric?: (metric: StockCardMetric) => void;
   onToggleAnim?: () => void;
   onToggleUnits?: () => void;
+  slideChoices?: SlideChoice[];
+  onToggleSlide?: (id: number) => void;
   onRefresh: () => void;
 }
 
@@ -146,6 +149,10 @@ export function TopControls(props: TopControlsProps) {
           <span class="ctrl-unit-slash">/</span>
           <span class="ctrl-unit-alt">{props.units === 'F' ? 'C' : 'F'}</span>
         </button>
+      ) : null}
+
+      {props.slideChoices && props.slideChoices.length > 1 && props.onToggleSlide ? (
+        <SlidePicker choices={props.slideChoices} onToggle={props.onToggleSlide} />
       ) : null}
 
       <button
