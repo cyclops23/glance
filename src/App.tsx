@@ -778,6 +778,8 @@ function DashboardShell(props: DashboardShellProps) {
     };
   }, []);
 
+  var enabledSlideListRef = useRef<number[]>([]);
+
   // Desktop keyboard navigation & interaction (any key pauses auto-rotate)
   useEffect(function () {
     function handleKeyDown(e: KeyboardEvent) {
@@ -792,11 +794,17 @@ function DashboardShell(props: DashboardShellProps) {
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         setActiveSlide(function (prev) {
-          return prev < TOTAL_SLIDES - 1 ? prev + 1 : prev;
+          var list = enabledSlideListRef.current;
+          var pos = list.indexOf(prev);
+          if (list.length === 0) return prev;
+          return list[pos < 0 ? 0 : Math.min(pos + 1, list.length - 1)];
         });
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         setActiveSlide(function (prev) {
-          return prev > 0 ? prev - 1 : prev;
+          var list = enabledSlideListRef.current;
+          var pos = list.indexOf(prev);
+          if (list.length === 0) return prev;
+          return list[pos < 0 ? 0 : Math.max(pos - 1, 0)];
         });
       }
     }
@@ -1010,6 +1018,7 @@ function DashboardShell(props: DashboardShellProps) {
     }
   }
   var enabledSlidesKey = enabledSlideList.join(',');
+  enabledSlideListRef.current = enabledSlideList;
 
   // If the current (or restored) activeSlide was disabled in config, snap to the first enabled slide
   useEffect(
