@@ -156,6 +156,8 @@
 }
 
 .rotate-countdown-paused {
+  pointer-events: auto;
+  cursor: pointer;
   color: #fbbf24;
   background-color: rgba(251, 191, 36, 0.18);
   opacity: 0.92;

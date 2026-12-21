@@ -6,6 +6,7 @@ interface RotateCountdownProps {
   paused: boolean;
   light: boolean;
   photos: boolean;
+  onResume?: () => void;
 }
 
 function calcSecondsLeft(targetMs: number): number {
@@ -94,6 +95,8 @@ export function RotateCountdown(props: RotateCountdownProps) {
   return (
     <div
       class={cls}
+      role={props.paused ? 'button' : undefined}
+      onClick={props.paused ? props.onResume : undefined}
       aria-label={props.paused ? 'Auto-rotate paused' : 'Next slide in ' + String(secondsLeft) + ' seconds'}
     >
       {props.paused ? (
