@@ -121,6 +121,7 @@ Set these in `.env.local` (for local hosting) or **Project Settings → Environm
 | `ADMIRALTY_API_KEY` | Optional | Subscription key for the [UK Admiralty Tidal API](https://developer.admiralty.co.uk/) (free Discovery tier), used when `tides.provider` is `"admiralty"`. Env var only, like the Stormglass key. Each tides location then needs a `stationId` (the Admiralty station number) instead of relying on coordinates, and heights are metres above chart datum (so `tides.datum` is ignored). The Discovery tier returns seven days of high and low water, so the last day of the 7-day outlook shows "no data". Stormglass stays the default provider and picks the station nearest to the coordinates, which can be a long way off for sheltered spots such as sea loughs. |
 | `JELLYSEERR_URL` | Optional | Base URL of your [Jellyseerr](https://github.com/seerr-team/seerr) (or Overseerr) server for the Requests slide, e.g. `https://jelly.example.com` or `http://192.168.1.20:5055`. Must be a plain `http`/`https` URL without credentials or a query string. |
 | `JELLYSEERR_API_KEY` | Optional | Jellyseerr API key (**Settings → General → API Key**). Used only by the Glance server, sent only in the `X-Api-Key` header, never logged and never returned to the browser. See [Requests slide](#requests-slide-jellyseerr). |
+| `SONOS_SPEAKERS` | Optional | Speakers for the Sonos slide as comma separated `Name=IP` pairs, e.g. `Kitchen=192.168.1.20,Living Room=192.168.1.21`. Up to 16 speakers, names 1–40 characters, and only private or loopback IPv4/IPv6 addresses (no hostnames). Env var only: never put speaker addresses in `dashboard.config.json`. See [Sonos slide](#sonos-slide). |
 | `GEMINI_API_KEY` | Optional | Free key from [Google AI Studio](https://aistudio.google.com/apikey) to enable 2–3 sentence AI TL;DR summaries in the Headlines popover. |
 | `GEMINI_MODEL` | Optional | Override the Gemini model used by `/api/summary` (default: `gemini-flash-lite-latest`). |
 
@@ -157,6 +158,18 @@ services:
 While the search box has focus or text, auto-rotate is held on the slide; an untouched search clears itself after `idleResetSeconds` and rotation resumes after the usual `carousel.manualPauseSeconds`.
 
 **Security notes:** the Jellyseerr key stays on the server, and the browser can never choose an upstream URL. All `/api/requests` routes need the PIN session; creating a request needs a JSON body (4 KB max) with only `mediaType` (`movie` or `tv`) and a positive integer `mediaId`, nothing else is forwarded, and the server allows at most 10 new requests and 60 uncached searches per minute (per server instance). Error messages are short and never contain the URL, the key or the upstream reply. Posters are proxied: the browser loads `/api/requests?action=poster&path=...`, which only accepts TMDB poster paths like `/abc123XYZ0.jpg`, so the viewer's IP is never sent to `image.tmdb.org`; the server fetches posters with a client that refuses private and loopback addresses. `/api/requests` is excluded from the service worker cache.
+
+#### Sonos slide
+
+The opt-in Sonos slide shows one card per speaker with album art, title and artist, play/pause, previous, next, mute and a volume slider. The **Play** button on a card opens your Sonos Favorites and Sonos Playlists; tap one to start it on that speaker. It talks to the speakers directly over the local network (UPnP on port 1400, the same services on S1 and S2 speakers), with no cloud API and no Sonos account. To turn it on:
+
+1. Give each speaker a fixed address (a DHCP reservation in your router), then set `SONOS_SPEAKERS=Kitchen=192.168.1.20,Living Room=192.168.1.21` in the server environment.
+2. Set `"slides": { "sonos": true }` (default `false`).
+3. If you use a custom `carousel.schedule`, add `{ "slide": "sonos", "seconds": 20 }` (alias `speakers`).
+
+The Glance server must be on the same LAN as the speakers, so the slide only works when you host Glance yourself (devserver or Docker); it cannot work on Vercel. Every speaker is shown on its own: grouping is not supported, and commands go to the speaker you tap. The list shows what you have saved in the Sonos app (add a favorite with **Add to Sonos Favorites**, or save a queue as a playlist); there is no search. Some services (DRM or app-only content) refuse to start from outside the Sonos app, in which case the list shows "This favorite can't be started from here". Opening the list holds auto-rotate on the slide until it is closed.
+
+**Security notes:** all `/api/sonos` routes need the PIN session. The browser only ever sends a speaker name from the configured list and, for favorites, an opaque id the server issued; it can never send an address, URL, URI or metadata. Commands are a JSON body (4 KB max, unknown fields rejected) with `speaker`, `command` (`play`, `pause`, `next`, `previous`, `volume` with an integer 0–100, `mute` with `true`/`false`, or `play-item` with `itemId`), limited to 60 per minute per server instance. State is cached for about 2 seconds and favorites for 60 seconds so several screens do not hammer the speakers; each speaker gets 3 seconds and an unreachable one is shown as not responding without failing the others. Album art is proxied: only the art paths the speaker itself reported (`/getaa`, `/img/`, `/i/`) are fetched, redirects are refused, only JPEG, PNG, GIF and WebP up to 2 MB are returned, and error messages never contain speaker addresses. `/api/sonos` is excluded from the service worker cache.
 
 ---
 
@@ -220,6 +233,7 @@ Each of the 15 built-in US & Chinese holiday themes under `photos.holidayThemes`
 - **World Dashboard (Slide 4):** Equirectangular day/night map centered on Home with tappable **Sun** (subsolar coords, declination, Home sunrise–sunset), **Moon** (phase, illumination, sublunar coords, lunar day, tide regime), **Aurora ovals** (NOAA SWPC Kp-scaled width & color depth), **ISS** live orbit & footprint, **USGS M4.5+ earthquakes**, **active tropical cyclones** (NHC + GDACS), and city-derived **FX currency cards** (or custom `world.fxPairs`).
 - **Headlines Dashboard (Slide 5):** Up to 4 RSS/Atom feeds in equal columns; tap any item for a summary, QR code to open on your phone, and optional Gemini AI TL;DR.
 - **Requests (opt-in):** Search Jellyseerr for movies and TV shows, request them from the wall, and see recent requests with status; posters are proxied through the Glance server.
+- **Sonos (opt-in):** Control S1 and S2 speakers on your LAN (play/pause, skip, volume, mute) and start Sonos Favorites or playlists, with no cloud account.
 - **Photos Frame (Slide 6):** Full-bleed aspect-ratio-aware smart collages from Google Photos shared albums with EXIF date/location overlay, seasonal US & Chinese holiday ornaments, and tap/swipe navigation.
 - **Night Ambient Mode:** During `nightMode` hours (11 PM–7 AM default), shows a dimmed analog clock with ticking second hand, date, Home weather, and sunrise countdown with subtle anti-burn-in pixel drift; pauses background timers and canvas animation until tapped.
 - **24/7 iPad mini 2 (iOS 12) Stability:** Preact + Vite classic ES5 Safari 12 bundle (~127 KB gzipped + ~21 KB polyfills, no `<script type="module">` traps), offline `localStorage`/Service Worker resilience, auto-reload on new deployments, and a silent daily 3:30 AM reload.
@@ -241,7 +255,7 @@ Append `?demo=<mode>` to the URL to preview states immediately:
 
 - **Frontend (`src/`):** Preact + TypeScript + Safari 12-safe CSS + 2D `<canvas>` weather backdrop and vector SVG charts/maps.
 - **Shared Config (`config/`):** Embeds `config/dashboard.config.json` via `//go:embed` for Vercel while supporting live-from-disk overrides in local dev.
-- **Go API (`api/` & `auth/`):** Stdlib-only handlers for `/api/auth`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/tides`, `/api/requests`, and `/api/summary`. On Vercel `api/requests.go` only serves `/api/requests`, so the Requests slide uses `?action=search|poster|recent` (the devserver also accepts `/api/requests/search` etc.).
+- **Go API (`api/` & `auth/`):** Stdlib-only handlers for `/api/auth`, `/api/weather`, `/api/stocks`, `/api/calendar`, `/api/photos`, `/api/world`, `/api/news`, `/api/tides`, `/api/requests`, `/api/sonos`, and `/api/summary`. On Vercel `api/requests.go` only serves `/api/requests`, so the Requests slide uses `?action=search|poster|recent` (the devserver also accepts `/api/requests/search` etc.). `/api/sonos` uses the same style (`?action=state|art|favorites|control`).
 - **Local Dev Server (`cmd/devserver/main.go`):** Mounts all `/api/*` handlers on `127.0.0.1:8080`, loads `.env.local`/`.env`, and reads `config/dashboard.config.json` live from disk.
 
 ## Tests, Build & Screenshots

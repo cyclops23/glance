@@ -53,6 +53,7 @@ type SlidesConfig struct {
 	Photos   *bool `json:"photos"`
 	Tides    *bool `json:"tides"`    // opt-in: defaults to false when omitted
 	Requests *bool `json:"requests"` // opt-in Jellyseerr requests slide: defaults to false when omitted
+	Sonos    *bool `json:"sonos"`    // opt-in Sonos speaker controls slide: defaults to false when omitted
 }
 
 type CarouselScheduleStep struct {
@@ -276,6 +277,10 @@ func ParseAndNormalizeConfig(raw []byte) (DashboardConfig, error) {
 		v := false
 		cfg.Slides.Requests = &v
 	}
+	if cfg.Slides.Sonos == nil {
+		v := false
+		cfg.Slides.Sonos = &v
+	}
 	cfg.Tides.HeightUnit = normalizeTideHeightUnit(cfg.Tides.HeightUnit)
 	cfg.Tides.Datum = normalizeTideDatum(cfg.Tides.Datum)
 	cfg.Tides.Provider = normalizeTideProvider(cfg.Tides.Provider)
@@ -379,6 +384,8 @@ func normalizeCarouselSlideName(raw string) string {
 		return "tides"
 	case "request", "requests", "jellyseerr":
 		return "requests"
+	case "sonos", "speakers":
+		return "sonos"
 	default:
 		return ""
 	}

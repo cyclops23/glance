@@ -1,0 +1,505 @@
+/* Sonos slide (8): local speaker controls and favorites picker, iOS 9 safe */
+.sonos-slide {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  --text-primary: rgba(255, 255, 255, 0.97);
+  --text-secondary: rgba(222, 244, 240, 0.84);
+  --text-muted: rgba(186, 220, 214, 0.66);
+  --surface-card: rgba(18, 52, 56, 0.55);
+  --surface-raised: rgba(255, 255, 255, 0.08);
+  --divider-line: rgba(196, 240, 230, 0.1);
+  --card-shadow: rgba(0, 0, 0, 0.22);
+  --sonos-accent: #2dd4bf;
+  --sonos-accent-strong: #14b8a6;
+  --sonos-bad: #f87171;
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 15% 10%, rgba(45, 212, 191, 0.14) 0%, rgba(45, 212, 191, 0) 45%),
+    radial-gradient(circle at 88% 92%, rgba(251, 191, 36, 0.07) 0%, rgba(251, 191, 36, 0) 50%),
+    linear-gradient(160deg, #0a1a1c 0%, #10262a 55%, #081314 100%);
+}
+
+.sonos-content {
+  max-width: none;
+  justify-content: flex-start;
+  padding-top: 20px;
+  padding-top: calc(20px + env(safe-area-inset-top));
+  padding-bottom: 20px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
+.sonos-header {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  min-height: 36px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.sonos-title {
+  font-size: 28px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
+.sonos-tag {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.sonos-header-error {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--sonos-bad);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sonos-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sonos-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  margin: 0 -7px;
+}
+
+.sonos-grid-single {
+  justify-content: center;
+}
+
+.sonos-card {
+  width: calc(50% - 14px);
+  margin: 0 7px 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background-color: var(--surface-card);
+  box-shadow: 0 6px 18px var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.sonos-grid-single .sonos-card {
+  width: 100%;
+  max-width: 560px;
+}
+
+.sonos-card-off {
+  opacity: 0.55;
+}
+
+.sonos-card-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.sonos-art {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  flex-shrink: 0;
+  margin-right: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.sonos-art img,
+.sonos-item-art img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sonos-art-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.6);
+  background: linear-gradient(160deg, rgba(20, 184, 166, 0.4) 0%, rgba(56, 189, 248, 0.2) 100%);
+}
+
+.sonos-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.sonos-speaker {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sonos-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  margin-right: 7px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+.sonos-dot-on {
+  background-color: var(--sonos-accent);
+}
+
+.sonos-track {
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  max-height: 2.5em;
+  overflow: hidden;
+}
+
+.sonos-sub {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sonos-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sonos-bad);
+}
+
+.sonos-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.sonos-btn,
+.sonos-mute,
+.sonos-pick {
+  height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+
+.sonos-btn {
+  width: 48px;
+  margin-right: 10px;
+  padding: 0;
+}
+
+.sonos-btn svg,
+.sonos-mute svg,
+.sonos-pick svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.sonos-btn-main {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  background-color: var(--sonos-accent-strong);
+  color: #04201d;
+}
+
+.sonos-pick {
+  margin-left: auto;
+  padding: 0 16px 0 12px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.sonos-pick svg {
+  margin: 0 6px 0 0;
+}
+
+.sonos-pick-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sonos-btn:disabled,
+.sonos-mute:disabled,
+.sonos-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sonos-volume-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.sonos-mute {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  margin-right: 12px;
+  padding: 0;
+}
+
+.sonos-mute-on {
+  color: var(--sonos-bad);
+}
+
+.sonos-volume {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sonos-volume:focus {
+  outline: none;
+}
+
+.sonos-volume::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.sonos-volume::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  border: 0;
+  border-radius: 14px;
+  background-color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  -webkit-appearance: none;
+}
+
+.sonos-volume::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.sonos-volume::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background-color: #fff;
+}
+
+.sonos-volume-value {
+  width: 36px;
+  flex-shrink: 0;
+  margin-left: 10px;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sonos-setup {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.sonos-setup-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.sonos-setup-hint {
+  max-width: 520px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sonos-picker-backdrop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(2, 10, 12, 0.6);
+}
+
+.sonos-picker {
+  width: 560px;
+  max-width: 86%;
+  height: 78%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background-color: #10282c;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.sonos-picker-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 14px 14px 12px 20px;
+  border-bottom: 1px solid var(--divider-line);
+}
+
+.sonos-picker-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sonos-picker-close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 22px;
+  background-color: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 26px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.sonos-picker-error {
+  flex-shrink: 0;
+  margin: 10px 16px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #fee2e2;
+  background-color: rgba(220, 38, 38, 0.32);
+}
+
+.sonos-picker-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px 12px;
+}
+
+.sonos-picker-section {
+  padding: 14px 10px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sonos-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sonos-item {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+
+.sonos-item:active,
+.sonos-item-busy {
+  background-color: var(--surface-raised);
+}
+
+.sonos-item:disabled {
+  cursor: default;
+}
+
+.sonos-item-art {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  margin-right: 14px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.sonos-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sonos-item-go {
+  flex-shrink: 0;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--sonos-accent);
+}
+
+.sonos-note {
+  padding: 18px 10px;
+  font-size: 14px;
+  color: var(--text-muted);
+}

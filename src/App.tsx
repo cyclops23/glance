@@ -35,6 +35,7 @@ import { CalendarDashboard } from './components/CalendarDashboard';
 import { NEWS_STORAGE_KEY, NewsDashboard } from './components/NewsDashboard';
 import { TIDES_STORAGE_KEY, TidesDashboard } from './components/TidesDashboard';
 import { RequestsDashboard } from './components/RequestsDashboard';
+import { SonosDashboard } from './components/SonosDashboard';
 import { PhotosDashboard } from './components/PhotosDashboard';
 import { WORLD_STORAGE_KEY, WorldDashboard } from './components/WorldDashboard';
 import { PasscodeGate } from './components/PasscodeGate';
@@ -48,15 +49,16 @@ var STOCK_METRIC_STORAGE_KEY = 'glance:stockCardMetric:v1';
 var ACTIVE_SLIDE_STORAGE_KEY = 'glance:activeSlide:v1';
 var UNITS_STORAGE_KEY = 'glance:units:v1';
 var HIDDEN_SLIDES_STORAGE_KEY = 'glance:hiddenSlides:v1';
-var SLIDE_LABELS = ['Weather', 'Stocks', 'Calendar', 'World', 'News', 'Photos', 'Tides', 'Requests'];
+var SLIDE_LABELS = ['Weather', 'Stocks', 'Calendar', 'World', 'News', 'Photos', 'Tides', 'Requests', 'Sonos'];
 // Slides whose header shows the controls (and so the slide picker); one must stay visible
 var SLIDES_WITH_CONTROLS = [0, 1, 4];
-// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides, requests
+// Slide order (top to bottom): weather, stocks, calendar, world, news, photos, tides, requests, sonos
 var NEWS_SLIDE = 4;
 var PHOTOS_SLIDE = 5;
 var TIDES_SLIDE = 6;
 var REQUESTS_SLIDE = 7;
-var TOTAL_SLIDES = 8;
+var SONOS_SLIDE = 8;
+var TOTAL_SLIDES = 9;
 
 
 interface ResolvedRotationStep {
@@ -87,6 +89,7 @@ function slideNameToIndex(name: string): number {
   if (lower === 'photos' || lower === 'photo') return PHOTOS_SLIDE;
   if (lower === 'tides' || lower === 'tide') return TIDES_SLIDE;
   if (lower === 'requests' || lower === 'request' || lower === 'jellyseerr') return REQUESTS_SLIDE;
+  if (lower === 'sonos' || lower === 'speakers') return SONOS_SLIDE;
   return -1;
 }
 
@@ -100,6 +103,7 @@ function resolveEnabledSlides(
     photos?: boolean;
     tides?: boolean;
     requests?: boolean;
+    sonos?: boolean;
   } | undefined
 ): { [idx: number]: boolean } {
   var map: { [idx: number]: boolean } = {
@@ -111,6 +115,7 @@ function resolveEnabledSlides(
     5: !raw || raw.photos !== false,
     6: !!raw && raw.tides === true,
     7: !!raw && raw.requests === true,
+    8: !!raw && raw.sonos === true,
   };
   var anyOn = false;
   for (var i = 0; i < TOTAL_SLIDES; i++) {
@@ -1309,6 +1314,8 @@ function DashboardShell(props: DashboardShellProps) {
     topThemeColor = '#06192b';
   } else if (activeSlide === REQUESTS_SLIDE) {
     topThemeColor = '#120d2a';
+  } else if (activeSlide === SONOS_SLIDE) {
+    topThemeColor = '#0a1a1c';
   } else {
     topThemeColor = '#0b1322';
   }
@@ -1425,7 +1432,9 @@ function DashboardShell(props: DashboardShellProps) {
     var ignore =
       isInsideClass(e.target, 'cal-day-list') ||
       isInsideClass(e.target, 'stock-chart-wrap') ||
-      isInsideClass(e.target, 'requests-scroll');
+      isInsideClass(e.target, 'requests-scroll') ||
+      isInsideClass(e.target, 'sonos-scroll') ||
+      isInsideClass(e.target, 'sonos-volume');
     touchStartRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
@@ -1735,6 +1744,16 @@ function DashboardShell(props: DashboardShellProps) {
             activityTick={activityTick}
             isRefreshing={isRefreshing}
             onRefresh={handleRefresh}
+            onUnauthorized={props.onUnauthorized}
+            onHoldRotation={handleRotationHold}
+          />
+        </section>
+        ) : null}
+        {enabledSlides[SONOS_SLIDE] ? (
+        <section class="carousel-slide" aria-hidden={activeSlide !== SONOS_SLIDE}>
+          <SonosDashboard
+            isActive={activeSlide === SONOS_SLIDE && !ambientVisible}
+            preload={preloadReady && !ambientVisible}
             onUnauthorized={props.onUnauthorized}
             onHoldRotation={handleRotationHold}
           />
@@ -2074,6 +2093,46 @@ function DashboardShell(props: DashboardShellProps) {
             <rect x="3" y="5" width="18" height="14" rx="2.5" />
             <path d="M10 9.5v5l4.5-2.5z" />
             <path d="M8 2.5l4 2.5 4-2.5" />
+          </svg>
+        </button>
+        ) : null}
+
+        {enabledSlides[SONOS_SLIDE] ? (
+        <button
+          type="button"
+          class={
+            activeSlide === SONOS_SLIDE
+              ? isRotatePaused
+                ? 'rail-btn rail-btn-active rail-btn-paused'
+                : 'rail-btn rail-btn-active'
+              : 'rail-btn'
+          }
+          onClick={function () {
+            handleManualSlideSelect(SONOS_SLIDE);
+          }}
+          title={
+            activeSlide === SONOS_SLIDE && isRotatePaused
+              ? 'Sonos (auto-rotate paused)'
+              : 'Sonos dashboard'
+          }
+          aria-label="Sonos dashboard"
+          aria-current={activeSlide === SONOS_SLIDE ? 'page' : undefined}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="ctrl-svg"
+            aria-hidden="true"
+          >
+            <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+            <circle cx="12" cy="14" r="3.5" />
+            <path d="M12 6.5h.01" />
           </svg>
         </button>
         ) : null}

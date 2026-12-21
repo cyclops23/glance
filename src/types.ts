@@ -22,7 +22,7 @@ interface RefreshConfig {
   dailyReloadHour: number;
 }
 
-type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides' | 'requests';
+type CarouselSlideName = 'weather' | 'stocks' | 'calendar' | 'photos' | 'world' | 'news' | 'tides' | 'requests' | 'sonos';
 
 interface SlidesConfig {
   weather?: boolean;
@@ -33,10 +33,11 @@ interface SlidesConfig {
   photos?: boolean;
   tides?: boolean;
   requests?: boolean;
+  sonos?: boolean;
 }
 
 export interface CarouselScheduleStep {
-  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide' | 'request' | 'jellyseerr';
+  slide: CarouselSlideName | 'stock' | 'photo' | 'map' | 'headlines' | 'tide' | 'request' | 'jellyseerr' | 'speakers';
   seconds: number;
 }
 
@@ -473,4 +474,37 @@ export interface RequestsRecentResponse {
   configured: boolean;
   fetchedAt: string;
   requests: RequestsItem[];
+}
+
+export type SonosTransportState = 'playing' | 'paused' | 'stopped' | 'transitioning';
+
+export interface SonosSpeakerState {
+  name: string;
+  reachable: boolean;
+  transportState: SonosTransportState;
+  volume: number;
+  muted: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  hasArt: boolean;
+}
+
+export interface SonosStateResponse {
+  configured: boolean;
+  error?: string;
+  fetchedAt: string;
+  speakers: SonosSpeakerState[];
+}
+
+export interface SonosFavorite {
+  id: string;
+  title: string;
+  kind: 'favorite' | 'playlist';
+  hasArt: boolean;
+}
+
+export interface SonosFavoritesResponse {
+  configured: boolean;
+  items: SonosFavorite[];
 }

@@ -332,6 +332,45 @@ func TestRequestsConfigDefaults(t *testing.T) {
 	}
 }
 
+func TestSonosConfigDefaults(t *testing.T) {
+	cfg, err := ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}]}`))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if cfg.Slides.Sonos == nil || *cfg.Slides.Sonos {
+		t.Fatalf("sonos slide should default to off, got %+v", cfg.Slides.Sonos)
+	}
+
+	raw := `{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"slides":{"sonos":true},
+		"carousel":{"schedule":[{"slide":"Sonos","seconds":20},{"slide":"speakers","seconds":25},{"slide":"speaker","seconds":30}]}}`
+	cfg, err = ParseAndNormalizeConfig([]byte(raw))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if !*cfg.Slides.Sonos {
+		t.Fatalf("expected sonos slide enabled")
+	}
+	want := []CarouselScheduleStep{{Slide: "sonos", Seconds: 20}, {Slide: "sonos", Seconds: 25}}
+	if len(cfg.Carousel.Schedule) != len(want) {
+		t.Fatalf("expected %d steps (unknown alias dropped), got %+v", len(want), cfg.Carousel.Schedule)
+	}
+	for i := range want {
+		if cfg.Carousel.Schedule[i] != want[i] {
+			t.Fatalf("step %d: got %+v, want %+v", i, cfg.Carousel.Schedule[i], want[i])
+		}
+	}
+
+	cfg, err = ParseAndNormalizeConfig([]byte(`{"cities":[{"id":"a","name":"A","lat":1,"lon":2,"timezone":"UTC"}],
+		"slides":{"weather":false,"stocks":false,"calendar":false,"world":false,"news":false,"photos":false,"sonos":true}}`))
+	if err != nil {
+		t.Fatalf("ParseAndNormalizeConfig failed: %v", err)
+	}
+	if !*cfg.Slides.Sonos || !*cfg.Slides.Weather {
+		t.Fatalf("all default slides off keeps the weather fallback and sonos on, got weather=%v sonos=%v", *cfg.Slides.Weather, *cfg.Slides.Sonos)
+	}
+}
+
 func TestTidesProviderNormalization(t *testing.T) {
 	cases := map[string]string{"": "stormglass", "stormglass": "stormglass", " Admiralty ": "admiralty", "ADMIRALTY": "admiralty", "worldtides": "stormglass"}
 	for in, want := range cases {

@@ -14,5 +14,6 @@
 @import './news.css';       /* Headlines slide: configurable RSS feeds */
 @import './tides.css';      /* Tides slide: Stormglass high/low tide times */
 @import './requests.css';   /* Requests slide: Jellyseerr search and recent requests */
+@import './sonos.css';      /* Sonos slide: local speaker controls and favorites */
 @import './ambient.css';    /* Night ambient mode: analog clock + weather + time to sunrise */
 @import './responsive.css'; /* Cross-slide max-height overrides (iPad mini 6, short landscapes) */
