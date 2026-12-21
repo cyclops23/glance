@@ -251,6 +251,16 @@ function writeCachedWeather(data: WeatherResponse): void {
   writeStorageJSON(WEATHER_STORAGE_KEY, data);
 }
 
+/** True when the event target is the auto-rotate countdown pill or one of its children. */
+function isInsideRotatePill(target: EventTarget | null): boolean {
+  var el = target as HTMLElement | null;
+  while (el && el.classList) {
+    if (el.classList.contains('rotate-countdown-pill')) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+
 /** Defaults animation off on browsers without native fetch (iOS < 10.1), which are too slow for the canvas. */
 function readStoredAnimEnabled(): boolean {
   var saved = readStorage(ANIM_STORAGE_KEY);
@@ -613,6 +623,14 @@ function DashboardShell(props: DashboardShellProps) {
     };
   }, []);
 
+  function resumeAutoRotate() {
+    manualPauseUntilRef.current = 0;
+    setIsRotatePaused(false);
+    setPauseBump(function (n) {
+      return n + 1;
+    });
+  }
+
   function pauseAutoRotate() {
     if (!autoRotateRef.current) {
       return;
@@ -688,6 +706,7 @@ function DashboardShell(props: DashboardShellProps) {
 
     function handleInteraction(e: Event) {
       if (e && e.isTrusted === false) return;
+      if (isInsideRotatePill(e.target)) return;
       if (e.type === 'touchstart') {
         gestureActiveRef.current = true;
         gestureStartMsRef.current = Date.now();
@@ -1995,6 +2014,7 @@ function DashboardShell(props: DashboardShellProps) {
           paused={isRotatePaused}
           light={isLightRail}
           photos={activeSlide === PHOTOS_SLIDE}
+          onResume={resumeAutoRotate}
         />
       </div>
       ) : null}
