@@ -4,6 +4,7 @@ import { MONTHS_LONG, formatTimeAgo } from '../utils/time';
 import { readStorageJSON, writeStorageJSON } from '../utils/storage';
 import { QRCode } from './QRCode';
 import { TopControls } from './TopControls';
+import type { SlideChoice } from './SlidePicker';
 
 export var NEWS_STORAGE_KEY = 'glance:lastNews:v2';
 var NEWS_POLL_MS = 15 * 60 * 1000;
@@ -20,6 +21,8 @@ interface NewsDashboardProps {
   nowMs: number;
   isRefreshing: boolean;
   onRefresh: () => void;
+  slideChoices?: SlideChoice[];
+  onToggleSlide?: (id: number) => void;
   onUnauthorized?: () => void;
 }
 
@@ -243,6 +246,8 @@ export function NewsDashboard(props: NewsDashboardProps) {
               isRefreshing={props.isRefreshing}
               showAnim={false}
               showUnits={false}
+              slideChoices={props.slideChoices}
+              onToggleSlide={props.onToggleSlide}
               onRefresh={props.onRefresh}
             />
           </div>
